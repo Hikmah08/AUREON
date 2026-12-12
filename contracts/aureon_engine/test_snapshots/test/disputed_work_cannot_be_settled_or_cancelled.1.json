@@ -201,7 +201,7 @@
                   "u64": "1"
                 },
                 {
-                  "string": "Incorrect assessment"
+                  "string": "Evidence was overlooked"
                 }
               ]
             }
@@ -439,7 +439,7 @@
                       "symbol": "dispute_reason"
                     },
                     "val": {
-                      "string": "Incorrect assessment"
+                      "string": "Evidence was overlooked"
                     }
                   },
                   {

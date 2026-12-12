@@ -201,7 +201,7 @@
                   "u64": "1"
                 },
                 {
-                  "string": "I disagree"
+                  "string": "Evidence was overlooked"
                 }
               ]
             }
@@ -482,7 +482,7 @@
                       "symbol": "dispute_reason"
                     },
                     "val": {
-                      "string": "I disagree"
+                      "string": "Evidence was overlooked"
                     }
                   },
                   {

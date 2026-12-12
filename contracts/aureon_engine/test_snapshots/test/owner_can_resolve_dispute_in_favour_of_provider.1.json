@@ -201,7 +201,7 @@
                   "u64": "1"
                 },
                 {
-                  "string": "Work was completed"
+                  "string": "Evidence was overlooked"
                 }
               ]
             }
@@ -485,7 +485,7 @@
                       "symbol": "dispute_reason"
                     },
                     "val": {
-                      "string": "Work was completed"
+                      "string": "Evidence was overlooked"
                     }
                   },
                   {
