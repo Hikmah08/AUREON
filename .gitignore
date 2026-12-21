@@ -7,5 +7,6 @@ dist/
 build/
 coverage/
 target/
+storage/
 .DS_Store
 *.log

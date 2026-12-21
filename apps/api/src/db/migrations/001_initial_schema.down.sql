@@ -1,0 +1,16 @@
+-- Rollback migration for 001_initial_schema.sql
+DROP TABLE IF EXISTS audit_logs CASCADE;
+DROP TABLE IF EXISTS notifications CASCADE;
+DROP TABLE IF EXISTS blockchain_transactions CASCADE;
+DROP TABLE IF EXISTS approvals CASCADE;
+DROP TABLE IF EXISTS disputes CASCADE;
+DROP TABLE IF EXISTS evidence_submissions CASCADE;
+DROP TABLE IF EXISTS evidence_metadata CASCADE;
+DROP TABLE IF EXISTS budget_allocations CASCADE;
+DROP TABLE IF EXISTS child_orders CASCADE;
+DROP TABLE IF EXISTS parent_orders CASCADE;
+DROP TABLE IF EXISTS agent_capabilities CASCADE;
+DROP TABLE IF EXISTS agents CASCADE;
+DROP TABLE IF EXISTS wallet_challenges CASCADE;
+DROP TABLE IF EXISTS users CASCADE;
+DROP TABLE IF EXISTS organisations CASCADE;
