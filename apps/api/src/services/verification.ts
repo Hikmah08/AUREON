@@ -415,21 +415,26 @@ export async function triggerAiVerification(params: {
   };
   await saveVerificationJob(job);
 
+  const category = activeVer?.verificationCategory ?? params.category ?? "general";
+  const criteria = activeVer?.acceptanceCriteria ?? [];
+  let report: AiVerificationReport;
+  let providerFailure: string | null = null;
+
   try {
-    const report = await runAiEvaluation({
+    report = await runAiEvaluation({
       jobId: job.id,
       agreementId: agreement?.id ?? null,
       childOnchainId: params.childOnchainId,
       adapter: params.adapter,
       input: {
-        category: activeVer?.verificationCategory ?? params.category ?? "general",
+        category,
         title: activeVer?.title ?? params.title ?? `Child Order #${params.childOnchainId}`,
         description:
           activeVer?.description ??
           params.description ??
           "Evaluate deliverable completeness against available evidence.",
         deliverables: activeVer?.deliverables ?? [],
-        acceptanceCriteria: activeVer?.acceptanceCriteria ?? [],
+        acceptanceCriteria: criteria,
         submissionDeadline:
           activeVer?.submissionDeadline ?? new Date(Date.now() + 86400_000).toISOString(),
         submittedAt: params.submittedAt ?? now,
@@ -438,47 +443,11 @@ export async function triggerAiVerification(params: {
         evidences: params.evidences,
       },
     });
-
-    await saveVerificationReport(report);
-    job.status = "completed";
-    job.updatedAt = new Date().toISOString();
-    await saveVerificationJob(job);
-
-    await appendAuditEvent({
-      id: crypto.randomUUID(),
-      entityType: "ai_verification",
-      entityId: report.id,
-      eventType: "ai_verdict_recorded",
-      actorAddress: null,
-      payload: {
-        childOnchainId: params.childOnchainId,
-        submissionVersion: params.submissionVersion,
-        verdict: report.verdict,
-        confidence: report.confidence,
-        provider: report.providerName,
-        model: report.modelName,
-      },
-      createdAt: job.updatedAt,
-    });
-
-    const decision = await recomputeDecision({
-      childOnchainId: params.childOnchainId,
-      submissionVersion: params.submissionVersion,
-    });
-
-    return { job, report, decision, deduplicated: false };
   } catch (error) {
-    const failureMessage = error instanceof Error ? error.message : "AI verification failed.";
-    job.status = "failed";
-    job.lastError = failureMessage;
-    job.updatedAt = new Date().toISOString();
-    await saveVerificationJob(job);
-
+    providerFailure = error instanceof Error ? error.message : "AI verification failed.";
     const configuredAdapter =
       params.adapter === undefined ? createConfiguredAiAdapter() : params.adapter;
-    const category = activeVer?.verificationCategory ?? params.category ?? "general";
-    const criteria = activeVer?.acceptanceCriteria ?? [];
-    const fallbackReport: AiVerificationReport = {
+    report = {
       id: crypto.randomUUID(),
       jobId: job.id,
       agreementId: agreement?.id ?? null,
@@ -494,7 +463,7 @@ export async function triggerAiVerification(params: {
               title: criterion.title,
               status: "INCONCLUSIVE" as const,
               evidence: "AI provider evaluation failed before producing a verdict.",
-              notes: `Provider failure recorded: ${failureMessage.slice(0, 300)}`,
+              notes: `Provider failure recorded: ${providerFailure!.slice(0, 300)}`,
             }))
           : [
               {
@@ -502,12 +471,12 @@ export async function triggerAiVerification(params: {
                 title: "Overall deliverable completeness",
                 status: "INCONCLUSIVE" as const,
                 evidence: "AI provider evaluation failed before producing a verdict.",
-                notes: `Provider failure recorded: ${failureMessage.slice(0, 300)}`,
+                notes: `Provider failure recorded: ${providerFailure!.slice(0, 300)}`,
               },
             ],
       supportingEvidence: [],
       identifiedShortcomings: [
-        `AI verification provider failed: ${failureMessage.slice(0, 300)}`,
+        `AI verification provider failed: ${providerFailure.slice(0, 300)}`,
         "No AI approval or rejection was fabricated; human review is required.",
       ],
       explanation:
@@ -515,34 +484,45 @@ export async function triggerAiVerification(params: {
       providerName: configuredAdapter?.providerName ?? "unavailable",
       modelName: configuredAdapter?.modelName ?? "unknown",
       evaluatedEvidenceHash: params.evidenceHash,
-      createdAt: job.updatedAt,
+      createdAt: new Date().toISOString(),
     };
-    await saveVerificationReport(fallbackReport);
-    await appendAuditEvent({
-      id: crypto.randomUUID(),
-      entityType: "ai_verification",
-      entityId: fallbackReport.id,
-      eventType: "ai_verdict_recorded",
-      actorAddress: null,
-      payload: {
-        childOnchainId: params.childOnchainId,
-        submissionVersion: params.submissionVersion,
-        verdict: "INCONCLUSIVE",
-        confidence: 0,
-        provider: fallbackReport.providerName,
-        model: fallbackReport.modelName,
-        failure: failureMessage,
-      },
-      createdAt: job.updatedAt,
-    });
+  }
 
-    const decision = await recomputeDecision({
+  if (providerFailure) {
+    job.status = "failed";
+    job.lastError = providerFailure;
+  } else {
+    job.status = "completed";
+  }
+  job.updatedAt = new Date().toISOString();
+
+  await saveVerificationReport(report);
+  await saveVerificationJob(job);
+
+  await appendAuditEvent({
+    id: crypto.randomUUID(),
+    entityType: "ai_verification",
+    entityId: report.id,
+    eventType: "ai_verdict_recorded",
+    actorAddress: null,
+    payload: {
       childOnchainId: params.childOnchainId,
       submissionVersion: params.submissionVersion,
-    });
+      verdict: report.verdict,
+      confidence: report.confidence,
+      provider: report.providerName,
+      model: report.modelName,
+      ...(providerFailure ? { failure: providerFailure } : {}),
+    },
+    createdAt: job.updatedAt,
+  });
 
-    return { job, report: fallbackReport, decision, deduplicated: false };
-  }
+  const decision = await recomputeDecision({
+    childOnchainId: params.childOnchainId,
+    submissionVersion: params.submissionVersion,
+  });
+
+  return { job, report, decision, deduplicated: false };
 }
 
 /**
