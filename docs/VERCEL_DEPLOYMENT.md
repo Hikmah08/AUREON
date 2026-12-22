@@ -1,6 +1,6 @@
 # AUREON — Cloud Deployment (Vercel frontend + Vercel API, Supabase, Upstash)
 
-> This document describes the production topology and the exact settings to deploy **both** `apps/web` and `apps/api` as two separate Vercel projects. No cloud deployment was performed in this workspace because no Vercel or Supabase credentials were available; see §9 for what is required to finish deployment.
+> This document describes the production topology and the exact settings to deploy **both** `apps/web` and `apps/api` as two separate Vercel projects. The Supabase project (`monjbojzsetyhpveahsq`) and its migrations/evidence bucket are provisioned (see `docs/SUPABASE_SETUP.md` §0), but the Vercel deployment itself has not been performed in this workspace because no Vercel token, database password, Storage S3 keys or Upstash URL were available; see §9 for what is required to finish deployment.
 
 ## 1. Target architecture (no Docker in production)
 
@@ -164,7 +164,7 @@ All wallets are browser-side only; no seed phrases or keys ever reach AUREON ser
 
 ## 6. Deployment checklist
 
-1. Create the Supabase project and apply migrations (see `docs/SUPABASE_SETUP.md`).
+1. Supabase project **done** — project `monjbojzsetyhpveahsq` exists with migrations `001`–`003` applied and private bucket `aureon-evidence` created (see `docs/SUPABASE_SETUP.md` §0). Still supply the DB password/pooler URL and Storage S3 access keys.
 2. Create an Upstash Redis database (TLS) and copy the `rediss://` URL.
 3. Deploy `apps/api` as a Vercel project with the env vars in §2.2. Note its production URL.
 4. Set `PUBLIC_API_URL` to that API URL and redeploy if needed.
@@ -185,7 +185,7 @@ All wallets are browser-side only; no seed phrases or keys ever reach AUREON ser
 - Without an AI provider configured, AI verification returns `INCONCLUSIVE`, which never enables settlement.
 - Real Testnet transactions require funded Testnet accounts and real wallet signatures; automated tests mock wallets/API and spend no Testnet funds.
 - Vercel Functions cap request bodies at ~4.5 MB; uploads larger than that must not be sent through the Vercel-hosted API without a direct-to-storage upload flow (not implemented).
-- The backend has not been live-tested on Vercel or against Supabase in this workspace (no credentials). Local PostgreSQL/Redis integration was tested with Docker.
+- The Supabase schema and evidence bucket for project `monjbojzsetyhpveahsq` are provisioned, but the API has not yet been deployed to or live-tested on Vercel (no Vercel token, DB password, S3 access keys or Upstash URL were available). Local PostgreSQL/Redis integration was tested with Docker.
 - `@creit.tech/stellar-wallets-kit` 2.8.0 bundles its modules lazily; the picker reports browser extensions that are not installed as "Not detected" with an install link.
 
 ## 8. Verified build facts (local)
@@ -205,7 +205,7 @@ All wallets are browser-side only; no seed phrases or keys ever reach AUREON ser
 To finish deploying from this repository, provide:
 
 1. **Vercel** — a Vercel account access token (`VERCEL_TOKEN`) or run `npx vercel login` interactively, plus the Vercel team/scope if not personal. Two projects will be created: a Fastify project rooted at `apps/api` and a Next.js project rooted at `apps/web`.
-2. **Supabase** — a Supabase access token (`SUPABASE_ACCESS_TOKEN`) for CLI/API project creation, and the database password for the new project (or an existing project's connection string + service key). The migration needs a PostgreSQL connection URL; the Storage S3 credentials need the project's S3 access key ID/secret.
+2. **Supabase** — project `monjbojzsetyhpveahsq` (`https://monjbojzsetyhpveahsq.supabase.co`) already exists with migrations applied and the `aureon-evidence` bucket created. Still needed: the **database password** / transaction-pooler `DATABASE_URL` (dashboard → Connect), and **Storage S3 access key ID + secret** (dashboard → Project Settings → Storage → S3 access keys). A `SUPABASE_ACCESS_TOKEN` is optional (only for API-driven project management; no new project is needed).
 3. **Upstash Redis** — the `rediss://` connection URL (or an Upstash API key to create a database).
 4. **Scheduler** — either use Vercel Cron with `CRON_SECRET` (works automatically) or supply an external scheduler URL/token.
 5. Optional: AI provider API key and a dedicated `DISPUTE_RESOLVER_ADDRESSES` / `TRANSACTION_RECONCILER_ADDRESSES` operator wallet list.

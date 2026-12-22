@@ -27,6 +27,8 @@ The backend **never holds or uses unrestricted private keys**. All state-changin
 
 Docker Compose is only needed for local development. See [`docs/VERCEL_DEPLOYMENT.md`](docs/VERCEL_DEPLOYMENT.md) and [`docs/SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md).
 
+**Cloud provisioning status:** the Supabase project `monjbojzsetyhpveahsq` (region `eu-west-3`) is provisioned with migrations `001`–`003` applied and the private `aureon-evidence` Storage bucket created (see [`docs/SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md) §0). The Vercel deployments are **not yet created/live**: they require a Vercel token plus the Supabase database password/pooler URL, Storage S3 access keys and an Upstash Redis URL (see [`docs/VERCEL_DEPLOYMENT.md`](docs/VERCEL_DEPLOYMENT.md) §9).
+
 ## Quick Start
 
 ### 1. Prerequisites
