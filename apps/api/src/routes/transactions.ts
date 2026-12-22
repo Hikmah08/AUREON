@@ -81,24 +81,21 @@ export async function transactionRoutes(app: FastifyInstance) {
     const query = parseOrThrow(paginationQuerySchema, request.query);
 
     if (isDatabaseConfigured()) {
-      try {
-        const res = await listTransactionsFromDb(
-          query.limit,
-          (query.page - 1) * query.limit,
+      // Database errors must propagate; only an empty index falls back to Horizon.
+      const res = await listTransactionsFromDb(
+        query.limit,
+        (query.page - 1) * query.limit,
+      );
+      if (res.total > 0) {
+        return sendSuccess(
+          reply,
+          {
+            source: "database",
+            contractExplorerUrl: getContractExplorerUrl(),
+            items: res.items,
+          },
+          { meta: buildPaginationMeta(query.page, query.limit, res.total) },
         );
-        if (res.total > 0) {
-          return sendSuccess(
-            reply,
-            {
-              source: "database",
-              contractExplorerUrl: getContractExplorerUrl(),
-              items: res.items,
-            },
-            { meta: buildPaginationMeta(query.page, query.limit, res.total) },
-          );
-        }
-      } catch {
-        // Fall through to live Horizon read
       }
     }
 

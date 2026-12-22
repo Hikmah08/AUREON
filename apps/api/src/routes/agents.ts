@@ -11,7 +11,7 @@ import {
   updateAgentInDb,
 } from "../db/repositories.js";
 import { requireAuth } from "../middleware/auth.js";
-import { NotFoundError } from "../utils/errors.js";
+import { ForbiddenError, NotFoundError } from "../utils/errors.js";
 import { buildPaginationMeta, sendSuccess } from "../utils/response.js";
 import {
   paginationQuerySchema,
@@ -108,19 +108,16 @@ export async function agentRoutes(app: FastifyInstance) {
     let dbAvailable = false;
 
     if (isDatabaseConfigured()) {
-      try {
-        const res = await listAgentsFromDb({
-          ...(query.role ? { role: query.role } : {}),
-          ...(query.status ? { status: query.status } : {}),
-          limit: query.limit,
-          offset: (query.page - 1) * query.limit,
-        });
-        registeredAgents = res.items;
-        total = res.total;
-        dbAvailable = true;
-      } catch {
-        dbAvailable = false;
-      }
+      // Persistence errors must surface instead of silently returning an empty registry.
+      const res = await listAgentsFromDb({
+        ...(query.role ? { role: query.role } : {}),
+        ...(query.status ? { status: query.status } : {}),
+        limit: query.limit,
+        offset: (query.page - 1) * query.limit,
+      });
+      registeredAgents = res.items;
+      total = res.total;
+      dbAvailable = true;
     }
 
     return sendSuccess(
@@ -150,7 +147,7 @@ export async function agentRoutes(app: FastifyInstance) {
       createdBy: request.authUser?.sub ?? null,
     });
 
-    void recordAuditLog({
+    await recordAuditLog({
       actorAddress: request.authUser?.sub ?? null,
       action: "register_agent",
       resourceType: "agent",
@@ -179,6 +176,12 @@ export async function agentRoutes(app: FastifyInstance) {
     const { id } = parseOrThrow(z.object({ id: z.string().uuid() }), request.params);
     const body = parseOrThrow(updateAgentBodySchema, request.body);
 
+    const existing = await getAgentByIdFromDb(id);
+    if (!existing) throw new NotFoundError("Agent not found.");
+    if (existing.created_by !== request.authUser!.sub) {
+      throw new ForbiddenError("Only the wallet that registered this agent may update it.");
+    }
+
     const updated = await updateAgentInDb(id, {
       ...(body.name !== undefined ? { name: sanitizeText(body.name, 100) } : {}),
       ...(body.status !== undefined ? { status: body.status } : {}),
@@ -199,6 +202,11 @@ export async function agentRoutes(app: FastifyInstance) {
   }, async (request, reply) => {
     const { id } = parseOrThrow(z.object({ id: z.string().uuid() }), request.params);
     const { childId } = parseOrThrow(z.object({ childId: positiveIntIdSchema }), request.body);
+    const agent = await getAgentByIdFromDb(id);
+    if (!agent) throw new NotFoundError("Agent not found.");
+    if (agent.created_by !== request.authUser!.sub) {
+      throw new ForbiddenError("Only the wallet that registered this agent may assign it.");
+    }
     await assignAgentToChildInDb(childId, id);
     return sendSuccess(reply, { agentId: id, childId, assigned: true });
   });

@@ -1,7 +1,17 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { Keypair } from "@stellar/stellar-sdk";
 import { checkDatabaseHealth, closePool, dbQuery } from "../db/pool.js";
+import { resetConfigCache } from "../config/env.js";
+import {
+  saveEvidence,
+  verifyEvidenceIntegrity,
+} from "../services/evidence.js";
+import { nextTestChildId } from "./testHelpers.js";
 
 const dbHealth = await checkDatabaseHealth();
 const pgAvailable = dbHealth.configured && dbHealth.connected;
@@ -63,6 +73,57 @@ describe("PostgreSQL integration tests", () => {
         await dbQuery(`DELETE FROM audit_events WHERE id = $1`, [eventId]);
       }
       await closePool();
+    },
+  );
+
+  it(
+    pgAvailable
+      ? "persists and versions uploaded evidence in PostgreSQL"
+      : "SKIPPED (PostgreSQL daemon is not running locally; start via docker compose up -d postgres)",
+    { skip: !pgAvailable },
+    async () => {
+      const tmpDir = path.join(os.tmpdir(), `aureon-evidence-pg-${Date.now()}`);
+      const childId = nextTestChildId();
+      const submitter = Keypair.random().publicKey();
+      process.env.EVIDENCE_STORAGE_DIR = tmpDir;
+      resetConfigCache();
+      try {
+        const v1 = await saveEvidence({
+          childOnchainId: childId,
+          submittedBy: submitter,
+          title: "PG Evidence v1",
+          originalFilename: "deliverable.json",
+          mimeType: "application/json",
+          buffer: Buffer.from(JSON.stringify({ version: 1 })),
+        });
+        assert.equal(v1.version, 1);
+
+        const v2 = await saveEvidence({
+          childOnchainId: childId,
+          submittedBy: submitter,
+          title: "PG Evidence v2",
+          originalFilename: "deliverable.json",
+          mimeType: "application/json",
+          buffer: Buffer.from(JSON.stringify({ version: 2 })),
+        });
+        assert.equal(v2.version, 2);
+
+        const integrity = await verifyEvidenceIntegrity(v1.id, v1.sha256_hash);
+        assert.equal(integrity.fileIntegrityValid, true);
+        assert.equal(integrity.matchesOnchainHash, true);
+
+        const stored = await dbQuery<{ count: string }>(
+          "SELECT COUNT(*)::text AS count FROM evidence_metadata WHERE child_onchain_id = $1",
+          [childId],
+        );
+        assert.equal(Number(stored.rows[0]?.count ?? 0), 2);
+      } finally {
+        await dbQuery("DELETE FROM evidence_metadata WHERE child_onchain_id = $1", [childId]);
+        await fs.rm(tmpDir, { recursive: true, force: true });
+        delete process.env.EVIDENCE_STORAGE_DIR;
+        resetConfigCache();
+        await closePool();
+      }
     },
   );
 });

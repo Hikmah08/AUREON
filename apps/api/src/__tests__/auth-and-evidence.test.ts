@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { Keypair } from "@stellar/stellar-sdk";
+import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
 import {
   createWalletChallenge,
+  verifyChallengeTransactionSignature,
   verifySessionToken,
   verifyStellarSignature,
   verifyWalletChallengeAndIssueToken,
@@ -82,6 +83,104 @@ describe("Stellar wallet challenge authentication", () => {
         walletAddress: kp.publicKey(),
         nonce: challenge.nonce,
         signature: goodSig,
+      }),
+    );
+  });
+
+  it("accepts SEP-53 message signatures used by Freighter/Varial and other wallets", async () => {
+    const kp = Keypair.random();
+    const challenge = await createWalletChallenge(kp.publicKey());
+    assert.ok(challenge.transactionXdr.length > 0);
+
+    const sep53Payload = Buffer.concat([
+      Buffer.from("Stellar Signed Message:\n", "utf8"),
+      Buffer.from(challenge.message, "utf8"),
+    ]);
+    const sep53Signature = Buffer.from(kp.sign(sep53Payload)).toString("base64");
+
+    assert.equal(
+      verifyStellarSignature(kp.publicKey(), challenge.message, sep53Signature),
+      true,
+    );
+
+    // A signature over unrelated bytes must still be rejected.
+    const wrongPayload = Buffer.concat([
+      Buffer.from("Stellar Signed Message:\n", "utf8"),
+      Buffer.from(`${challenge.message}-tampered`, "utf8"),
+    ]);
+    const wrongSignature = Buffer.from(kp.sign(wrongPayload)).toString("base64");
+    assert.equal(
+      verifyStellarSignature(kp.publicKey(), challenge.message, wrongSignature),
+      false,
+    );
+
+    const session = await verifyWalletChallengeAndIssueToken({
+      walletAddress: kp.publicKey(),
+      nonce: challenge.nonce,
+      signature: sep53Signature,
+    });
+    assert.equal(verifySessionToken(session.token).sub, kp.publicKey());
+  });
+
+  it("authenticates wallets without message signing via a signed challenge transaction", async () => {
+    const kp = Keypair.random();
+    const challenge = await createWalletChallenge(kp.publicKey());
+
+    const tx = TransactionBuilder.fromXDR(
+      challenge.transactionXdr,
+      "Test SDF Network ; September 2015",
+    );
+    if ("innerTransaction" in tx) assert.fail("expected a regular transaction");
+    tx.sign(kp);
+    const signedXdr = tx.toXDR();
+
+    assert.equal(
+      verifyChallengeTransactionSignature({
+        walletAddress: kp.publicKey(),
+        nonce: challenge.nonce,
+        expiresAt: challenge.expiresAt,
+        signedXdr,
+      }),
+      true,
+    );
+
+    // A different wallet must not be able to use the signed transaction.
+    const other = Keypair.random();
+    assert.equal(
+      verifyChallengeTransactionSignature({
+        walletAddress: other.publicKey(),
+        nonce: challenge.nonce,
+        expiresAt: challenge.expiresAt,
+        signedXdr,
+      }),
+      false,
+    );
+
+    // A transaction signed for a different nonce must be rejected.
+    const otherChallenge = await createWalletChallenge(kp.publicKey());
+    assert.equal(
+      verifyChallengeTransactionSignature({
+        walletAddress: kp.publicKey(),
+        nonce: otherChallenge.nonce,
+        expiresAt: otherChallenge.expiresAt,
+        signedXdr,
+      }),
+      false,
+    );
+
+    const session = await verifyWalletChallengeAndIssueToken({
+      walletAddress: kp.publicKey(),
+      nonce: challenge.nonce,
+      signedXdr,
+    });
+    assert.equal(session.walletAddress, kp.publicKey());
+
+    // Replay of the signed transaction must fail.
+    await assert.rejects(() =>
+      verifyWalletChallengeAndIssueToken({
+        walletAddress: kp.publicKey(),
+        nonce: challenge.nonce,
+        signedXdr,
       }),
     );
   });

@@ -1,7 +1,7 @@
 import { describe, it, beforeEach, afterEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { Keypair } from "@stellar/stellar-sdk";
-import { buildApp } from "../server.js";
+import { buildApp } from "../application.js";
 import { resetConfigCache } from "../config/env.js";
 import { closePool } from "../db/pool.js";
 import {
@@ -14,6 +14,7 @@ import {
   type VerificationStrategyInput,
 } from "../services/verificationStrategies.js";
 import {
+  assertCurrentSubmissionVersion,
   assertSettlementEligibility,
   submitFounderReview,
   triggerAiVerification,
@@ -335,6 +336,138 @@ describe("Phase 3F — Settlement & Financial Invariants", () => {
     });
     assert.equal(bothRej.decision.overallStatus, "REJECTED_REVISION_OR_DISPUTE");
     assert.equal(bothRej.decision.settlementStatus, "LOCKED");
+  });
+
+  it("binds verification and settlement eligibility to the current on-chain submission version", async () => {
+    assert.throws(
+      () => assertCurrentSubmissionVersion({ childOnchainId: 1, submissionCount: 0 }),
+      ConflictError,
+    );
+    assert.throws(
+      () =>
+        assertCurrentSubmissionVersion({
+          childOnchainId: 1,
+          submissionCount: 1,
+          requestedVersion: 2,
+        }),
+      ConflictError,
+    );
+    assert.equal(
+      assertCurrentSubmissionVersion({
+        childOnchainId: 1,
+        submissionCount: 2,
+        requestedVersion: 2,
+      }),
+      2,
+    );
+
+    const owner = Keypair.random().publicKey();
+    const provider = Keypair.random().publicKey();
+    const approver = Keypair.random().publicKey();
+    const childId = nextTestChildId();
+    createdChildIds.push(childId);
+    createdWallets.push(owner, provider, approver);
+
+    const ag = await createAgreement(
+      {
+        parentOnchainId: 8,
+        childOnchainId: childId,
+        ownerAddress: owner,
+        providerAddress: provider,
+        approverAddress: approver,
+        title: "Version Binding Task",
+        description: "Ensure verification cannot be recorded against a fabricated version.",
+        deliverables: ["report.pdf"],
+        acceptanceCriteria: [
+          { criterionKey: "layout", title: "Layout", description: "Complete layout", required: true },
+        ],
+        budgetUsdc: "5",
+        submissionDeadline: new Date(Date.now() + 86400_000).toISOString(),
+      },
+      owner,
+    );
+    createdAgreementIds.push(ag.id);
+
+    await confirmAgreementVersion({ agreementId: ag.id, actorAddress: provider });
+    await activateAgreementWithFunding({
+      agreementId: ag.id,
+      childOnchainId: childId,
+      fundedVerified: true,
+      actorAddress: owner,
+    });
+
+    await submitFounderReview({
+      childOnchainId: childId,
+      submissionVersion: 2,
+      approverAddress: approver,
+      expectedApproverAddress: approver,
+      verdict: "APPROVED",
+      reason: "Approved against criteria.",
+    });
+    const ai = await triggerAiVerification({
+      childOnchainId: childId,
+      submissionVersion: 2,
+      evidenceHash: "4".repeat(64),
+      evidences: [],
+      adapter: {
+        providerName: "test",
+        modelName: "test",
+        async evaluate() {
+          return {
+            verdict: "APPROVED",
+            confidence: 0.9,
+            criteriaResults: [
+              { criterionKey: "layout", title: "Layout", status: "MET", evidence: "Complete", notes: "" },
+            ],
+            supportingEvidence: [],
+            identifiedShortcomings: [],
+            explanation: "Meets criteria.",
+          };
+        },
+      },
+    });
+    assert.equal(ai.decision.overallStatus, "ELIGIBLE_FOR_SETTLEMENT");
+
+    // Current on-chain submission is still v1 — v2 approval must NOT unlock settlement.
+    await assert.rejects(
+      () =>
+        assertSettlementEligibility({
+          childOnchainId: childId,
+          onchainStatus: "Accepted",
+          parentFundedAmount: "50000000",
+          submissionCount: 1,
+          childProvider: provider,
+          parentOwner: owner,
+          parentApprover: approver,
+        }),
+      ConflictError,
+    );
+
+    // Matching current submission version and on-chain participants unlocks settlement.
+    await assertSettlementEligibility({
+      childOnchainId: childId,
+      onchainStatus: "Accepted",
+      parentFundedAmount: "50000000",
+      submissionCount: 2,
+      childProvider: provider,
+      parentOwner: owner,
+      parentApprover: approver,
+    });
+
+    // Agreement not bound to the on-chain provider blocks settlement.
+    await assert.rejects(
+      () =>
+        assertSettlementEligibility({
+          childOnchainId: childId,
+          onchainStatus: "Accepted",
+          parentFundedAmount: "50000000",
+          submissionCount: 2,
+          childProvider: owner,
+          parentOwner: owner,
+          parentApprover: approver,
+        }),
+      ConflictError,
+    );
   });
 
   it("blocks settlement when agreement is confirmed but NOT yet funded/active", async () => {

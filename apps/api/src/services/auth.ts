@@ -1,11 +1,59 @@
 import crypto from "node:crypto";
-import { Keypair } from "@stellar/stellar-sdk";
+import {
+  Account,
+  Keypair,
+  Memo,
+  Operation,
+  TransactionBuilder,
+} from "@stellar/stellar-sdk";
 import { getConfig } from "../config/env.js";
 import { UnauthorizedError, ValidationError } from "../utils/errors.js";
 import { dbQuery, isDatabaseConfigured } from "../db/pool.js";
 
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const EPHEMERAL_SECRET = crypto.randomBytes(32).toString("hex");
+const SEP53_PREFIX = "Stellar Signed Message:\n";
+const CHALLENGE_OP_NAME = "aureon_auth";
+const CHALLENGE_MEMO = "AUREON authentication";
+
+interface ChallengeDescriptor {
+  walletAddress: string;
+  nonce: string;
+  message: string;
+  expiresAt: string;
+  transactionXdr: string;
+}
+
+/**
+ * Builds a zero-value Stellar transaction challenge for wallets that can sign
+ * transactions but not arbitrary messages (for example Albedo/Rabet). The
+ * transaction cannot be executed (sequence "0" and no funds move); it only
+ * proves ownership of the wallet key for the exact nonce and expiry.
+ */
+export function buildChallengeTransactionXdr(
+  walletAddress: string,
+  nonce: string,
+  expiresAtIso: string,
+): string {
+  const config = getConfig();
+  const maxTime = Math.floor(new Date(expiresAtIso).getTime() / 1000);
+  const account = new Account(walletAddress, "0");
+  const tx = new TransactionBuilder(account, {
+    fee: "100",
+    networkPassphrase: config.STELLAR_NETWORK_PASSPHRASE,
+    timebounds: { minTime: 0, maxTime },
+  })
+    .addOperation(
+      Operation.manageData({
+        name: CHALLENGE_OP_NAME,
+        value: nonce,
+        source: walletAddress,
+      }),
+    )
+    .addMemo(Memo.text(CHALLENGE_MEMO))
+    .build();
+  return tx.toXDR();
+}
 
 interface MemoryChallenge {
   walletAddress: string;
@@ -34,12 +82,7 @@ export interface SessionPayload {
   network: string;
 }
 
-export async function createWalletChallenge(walletAddress: string): Promise<{
-  walletAddress: string;
-  nonce: string;
-  message: string;
-  expiresAt: string;
-}> {
+export async function createWalletChallenge(walletAddress: string): Promise<ChallengeDescriptor> {
   const nonce = crypto.randomBytes(24).toString("hex");
   const expiresAtDate = new Date(Date.now() + CHALLENGE_TTL_MS);
   const expiresAt = expiresAtDate.toISOString();
@@ -53,6 +96,7 @@ export async function createWalletChallenge(walletAddress: string): Promise<{
     `Expires: ${expiresAt}`,
     "Signing this message verifies wallet ownership without initiating any on-chain transaction.",
   ].join("\n");
+  const transactionXdr = buildChallengeTransactionXdr(walletAddress, nonce, expiresAt);
 
   if (isDatabaseConfigured()) {
     await dbQuery(
@@ -60,7 +104,7 @@ export async function createWalletChallenge(walletAddress: string): Promise<{
        VALUES ($1, $2, $3, $4)`,
       [walletAddress, nonce, message, expiresAt],
     );
-    return { walletAddress, nonce, message, expiresAt };
+    return { walletAddress, nonce, message, expiresAt, transactionXdr };
   }
 
   // Prune expired entries occasionally
@@ -79,9 +123,15 @@ export async function createWalletChallenge(walletAddress: string): Promise<{
     used: false,
   });
 
-  return { walletAddress, nonce, message, expiresAt };
+  return { walletAddress, nonce, message, expiresAt, transactionXdr };
 }
 
+/**
+ * Verifies a wallet signature over the challenge message.
+ * Accepts both raw UTF-8 message signatures and SEP-53 signatures
+ * ("Stellar Signed Message:\n" + message) used by Freighter/Varial, LOBSTR,
+ * xBull and Hana wallets.
+ */
 export function verifyStellarSignature(
   walletAddress: string,
   message: string,
@@ -91,7 +141,77 @@ export function verifyStellarSignature(
     const keypair = Keypair.fromPublicKey(walletAddress);
     const sigBuffer = Buffer.from(signatureBase64, "base64");
     if (sigBuffer.length !== 64) return false;
-    return keypair.verify(Buffer.from(message, "utf8"), sigBuffer);
+    const rawBytes = Buffer.from(message, "utf8");
+    if (keypair.verify(rawBytes, sigBuffer)) return true;
+    const sep53Bytes = Buffer.concat([Buffer.from(SEP53_PREFIX, "utf8"), rawBytes]);
+    return keypair.verify(sep53Bytes, sigBuffer);
+  } catch {
+    return false;
+  }
+}
+
+function utf8Value(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  if (value instanceof Uint8Array) return Buffer.from(value).toString("utf8");
+  if (
+    value &&
+    typeof value === "object" &&
+    "toXdr" in value &&
+    typeof (value as { toXdr?: unknown }).toXdr === "function"
+  ) {
+    return Buffer.from(
+      (value as { toXdr: (format: "raw") => Uint8Array }).toXdr("raw"),
+    ).toString("utf8");
+  }
+  return null;
+}
+
+/**
+ * Verifies a signed challenge transaction produced by wallets that cannot sign
+ * arbitrary messages. The transaction must match the exact challenge structure
+ * (source, nonce operation, expiry memo/timebounds) and carry a valid signature
+ * from the wallet address.
+ */
+export function verifyChallengeTransactionSignature(params: {
+  walletAddress: string;
+  nonce: string;
+  expiresAt: string;
+  signedXdr: string;
+}): boolean {
+  try {
+    const config = getConfig();
+    const tx = TransactionBuilder.fromXDR(
+      params.signedXdr,
+      config.STELLAR_NETWORK_PASSPHRASE,
+    );
+    if ("innerTransaction" in tx) return false;
+    if (tx.source !== params.walletAddress) return false;
+    if (tx.operations.length !== 1) return false;
+
+    const op = tx.operations[0];
+    if (!op || op.type !== "manageData") return false;
+    if (op.source !== params.walletAddress) return false;
+    if (op.name !== CHALLENGE_OP_NAME) return false;
+    if (utf8Value(op.value) !== params.nonce) return false;
+    if (tx.memo.type !== "text" || utf8Value(tx.memo.value) !== CHALLENGE_MEMO) {
+      return false;
+    }
+
+    const expectedMaxTime = Math.floor(new Date(params.expiresAt).getTime() / 1000);
+    if (!tx.timeBounds || Number(tx.timeBounds.maxTime) !== expectedMaxTime) {
+      return false;
+    }
+
+    const keypair = Keypair.fromPublicKey(params.walletAddress);
+    const txHash = tx.hash();
+    return tx.signatures.some((sig) => {
+      try {
+        const rawSignature = Buffer.from(sig.signature.toXdrObject());
+        return keypair.verify(txHash, rawSignature);
+      } catch {
+        return false;
+      }
+    });
   } catch {
     return false;
   }
@@ -170,11 +290,41 @@ export function verifySessionToken(token: string): SessionPayload {
   return payload;
 }
 
-export async function verifyWalletChallengeAndIssueToken(input: {
+export interface VerifyChallengeInput {
   walletAddress: string;
   nonce: string;
-  signature: string;
-}): Promise<{ token: string; expiresAt: string; walletAddress: string }> {
+  signature?: string | undefined;
+  signedXdr?: string | undefined;
+}
+
+function verifyChallengeProof(
+  input: VerifyChallengeInput,
+  challengeMessage: string,
+  expiresAtMs: number,
+): boolean {
+  if (input.signature) {
+    return verifyStellarSignature(input.walletAddress, challengeMessage, input.signature);
+  }
+  if (input.signedXdr) {
+    return verifyChallengeTransactionSignature({
+      walletAddress: input.walletAddress,
+      nonce: input.nonce,
+      expiresAt: new Date(expiresAtMs).toISOString(),
+      signedXdr: input.signedXdr,
+    });
+  }
+  return false;
+}
+
+export async function verifyWalletChallengeAndIssueToken(
+  input: VerifyChallengeInput,
+): Promise<{ token: string; expiresAt: string; walletAddress: string }> {
+  if (!input.signature && !input.signedXdr) {
+    throw new ValidationError(
+      "Provide either a message signature or a signed challenge transaction.",
+    );
+  }
+
   let challengeMessage: string | null = null;
   let expiresAtMs = 0;
 
@@ -206,12 +356,7 @@ export async function verifyWalletChallengeAndIssueToken(input: {
       throw new UnauthorizedError("Challenge has expired. Request a new challenge.");
     }
     challengeMessage = row.message;
-    const ok = verifyStellarSignature(
-      input.walletAddress,
-      challengeMessage,
-      input.signature,
-    );
-    if (!ok) {
+    if (!verifyChallengeProof(input, challengeMessage, expiresAtMs)) {
       throw new UnauthorizedError("Invalid Stellar wallet signature.");
     }
     const consumed = await dbQuery<{ id: string }>(
@@ -241,12 +386,7 @@ export async function verifyWalletChallengeAndIssueToken(input: {
       memoryChallenges.delete(input.nonce);
       throw new UnauthorizedError("Challenge has expired. Request a new challenge.");
     }
-    const ok = verifyStellarSignature(
-      input.walletAddress,
-      mem.message,
-      input.signature,
-    );
-    if (!ok) {
+    if (!verifyChallengeProof(input, mem.message, mem.expiresAt)) {
       throw new UnauthorizedError("Invalid Stellar wallet signature.");
     }
     mem.used = true;

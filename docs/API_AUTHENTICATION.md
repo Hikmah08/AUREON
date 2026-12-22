@@ -19,7 +19,7 @@ curl -X POST http://localhost:4000/api/auth/challenge \
   -d '{"walletAddress":"GABCDEFGHIJKLMNOPQRSTUVWXYZ..."}'
 ```
 
-The response contains a nonce, challenge message and expiry:
+The response contains a nonce, challenge message, expiry and a zero-value challenge transaction for wallets that cannot sign arbitrary messages:
 
 ```json
 {
@@ -28,26 +28,29 @@ The response contains a nonce, challenge message and expiry:
     "walletAddress": "G...",
     "nonce": "hex-nonce",
     "message": "AUREON Authentication Challenge\n...",
-    "expiresAt": "2026-12-20T00:00:00.000Z"
+    "expiresAt": "2026-12-20T00:00:00.000Z",
+    "transactionXdr": "AAAAAgAAA... (base64 unsigned Stellar transaction, manageData nonce + expiry memo)"
   }
 }
 ```
 
 ## 2. Sign the Challenge
 
-Sign the UTF-8 `message` bytes with the wallet private key.
+**Option A — message signing (preferred; Freighter/Varial, LOBSTR, xBull, Hana, other SEP-53 wallets):**
 
-The API accepts the signature as base64.
-
-Example wallet integration:
+Sign the UTF-8 `message` bytes with the wallet private key and send the base64 signature. The API accepts both the raw message signature and the SEP-53 form (`"Stellar Signed Message:\n" + message`), which is what Freighter/Varial and LOBSTR actually sign.
 
 ```ts
 const signatureBase64 = await wallet.signMessage(challenge.message);
 ```
 
-Do not sign a transaction unless the API explicitly returns unsigned Soroban XDR.
+**Option B — signed challenge transaction (Albedo, Rabet, and other wallets without `signMessage`):**
 
-## 3. Exchange the Signature
+Sign the exact `transactionXdr` returned by the challenge endpoint. It is a zero-value `manageData` transaction with sequence `"0"`, the nonce as value, an `AUREON authentication` memo and `maxTime` equal to the challenge expiry — it cannot move funds or be submitted. The API verifies the transaction source, operation, nonce, memo, expiry and signature.
+
+Do not sign arbitrary transactions returned by any other source; the challenge `transactionXdr` is the only transaction that may be signed for authentication.
+
+## 3. Exchange the Proof
 
 ```http
 POST /api/auth/verify
@@ -59,6 +62,21 @@ Content-Type: application/json
   "signature": "base64-signature"
 }
 ```
+
+or, for transaction-based authentication:
+
+```http
+POST /api/auth/verify
+Content-Type: application/json
+
+{
+  "walletAddress": "G...",
+  "nonce": "hex-nonce",
+  "signedXdr": "AAAAAgAAA... (signed challenge transaction XDR)"
+}
+```
+
+Provide exactly one of `signature` or `signedXdr`. The nonce is single-use in either mode.
 
 Successful response:
 
@@ -96,10 +114,14 @@ Protected routes include:
 
 Common status codes:
 
-- `401 UNAUTHORIZED`: missing, malformed or expired token/challenge.
+- `401 UNAUTHORIZED`: missing, malformed or expired token/challenge, invalid signature, or replay.
 - `403 FORBIDDEN`: authenticated wallet does not own the required role.
 - `409 CONFLICT`: challenge nonce already used or state conflict.
-- `400 VALIDATION_ERROR`: malformed wallet address, nonce or signature.
+- `400 VALIDATION_ERROR`: malformed wallet address, nonce, signature or signed challenge XDR.
+
+## 5.1 Frontend wallet integration
+
+The AUREON frontend uses `@creit.tech/stellar-wallets-kit` v2.8.0 with modules for Freighter/Varial, LOBSTR, xBull, Albedo, Rabet, Hana Wallet, Bitget Wallet, OneKey, Klever, Cactus Link and Scopuly. Freighter/Varial, LOBSTR, xBull and Hana use message signing; Albedo and Rabet automatically fall back to signing the challenge transaction. Switching wallets clears the previous session token in `localStorage` (`aureon.auth.token`, `aureon.auth.expiresAt`) and requires authentication for the new address.
 
 ## 6. Replay Protection
 

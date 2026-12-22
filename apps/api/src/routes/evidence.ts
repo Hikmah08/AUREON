@@ -173,10 +173,12 @@ export async function evidenceRoutes(app: FastifyInstance) {
           : null,
     });
 
-    void scheduleReviewDeadline({
+    await scheduleReviewDeadline({
       childOnchainId: childId,
       submissionVersion: record.version,
       submittedAt: record.created_at,
+    }).catch((error) => {
+      request.log.error({ err: error, childId }, "Failed to schedule review deadline");
     });
 
     return sendSuccess(reply, record, { statusCode: 201 });

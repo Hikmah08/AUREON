@@ -127,6 +127,26 @@ export function buildSigV4Headers(params: {
   };
 }
 
+/**
+ * Builds the object URL for an S3-compatible endpoint while preserving any
+ * endpoint path prefix (for example Supabase Storage's `/storage/v1/s3`).
+ */
+export function buildS3ObjectUrl(
+  endpoint: URL,
+  bucket: string,
+  storageKey: string,
+  forcePathStyle: boolean,
+): URL {
+  validateStorageKey(storageKey);
+  const prefix = endpoint.pathname.replace(/\/+$/, "");
+  if (forcePathStyle) {
+    return new URL(`${prefix}/${bucket}/${storageKey}`, endpoint.origin);
+  }
+  const virtualHost = new URL(`${prefix}/${storageKey}`, endpoint.origin);
+  virtualHost.hostname = `${bucket}.${endpoint.hostname}`;
+  return virtualHost;
+}
+
 export function createS3StorageAdapter(): EvidenceStorageAdapter {
   const config = getConfig();
   const endpoint = new URL(config.S3_ENDPOINT!);
@@ -135,16 +155,8 @@ export function createS3StorageAdapter(): EvidenceStorageAdapter {
   const accessKeyId = config.S3_ACCESS_KEY_ID!;
   const secretAccessKey = config.S3_SECRET_ACCESS_KEY!;
 
-  const buildUrl = (storageKey: string): URL => {
-    validateStorageKey(storageKey);
-    if (config.S3_FORCE_PATH_STYLE) {
-      return new URL(`/${bucket}/${storageKey}`, endpoint);
-    }
-    const virtualHost = new URL(endpoint.toString());
-    virtualHost.hostname = `${bucket}.${virtualHost.hostname}`;
-    virtualHost.pathname = `/${storageKey}`;
-    return virtualHost;
-  };
+  const buildUrl = (storageKey: string): URL =>
+    buildS3ObjectUrl(endpoint, bucket, storageKey, config.S3_FORCE_PATH_STYLE);
 
   return {
     backend: "s3",
@@ -171,7 +183,7 @@ export function createS3StorageAdapter(): EvidenceStorageAdapter {
     async getObject(storageKey) {
       const url = buildUrl(storageKey);
       const headers = buildSigV4Headers({
-        method: "DELETE",
+        method: "GET",
         url,
         region,
         accessKeyId,
@@ -190,7 +202,7 @@ export function createS3StorageAdapter(): EvidenceStorageAdapter {
     async deleteObject(storageKey) {
       const url = buildUrl(storageKey);
       const headers = buildSigV4Headers({
-        method: "GET",
+        method: "DELETE",
         url,
         region,
         accessKeyId,

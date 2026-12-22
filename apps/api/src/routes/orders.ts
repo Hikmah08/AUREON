@@ -120,7 +120,13 @@ export async function orderRoutes(app: FastifyInstance) {
 
     let items = await listParents();
     for (const parent of items) {
-      void upsertParentIndex(parent, config.STELLAR_CONTRACT_ID, config.STELLAR_NETWORK);
+      // Soroban is authoritative; index mirroring must never crash the process or
+      // hide live on-chain data when PostgreSQL is briefly unavailable.
+      await upsertParentIndex(parent, config.STELLAR_CONTRACT_ID, config.STELLAR_NETWORK).catch(
+        (error) => {
+          request.log.warn({ err: error, parentId: parent.id }, "Parent index sync failed");
+        },
+      );
     }
 
     if (query.status) {
@@ -154,10 +160,11 @@ export async function orderRoutes(app: FastifyInstance) {
       totalBudgetStroops,
     });
 
-    void recordAuditLog({
+    await recordAuditLog({
       actorAddress: body.owner,
       action: "prepare_create_parent",
       resourceType: "parent_order",
+      resourceId: null,
       requestId: request.id,
       ipAddress: request.ip,
       details: { approver: body.approver, totalBudgetStroops: totalBudgetStroops.toString() },
@@ -186,15 +193,27 @@ export async function orderRoutes(app: FastifyInstance) {
 
     if (includeChildren) {
       const bundle = await getParentWithChildren(parentId);
-      void upsertParentIndex(bundle.parent, config.STELLAR_CONTRACT_ID, config.STELLAR_NETWORK);
+      await upsertParentIndex(
+        bundle.parent,
+        config.STELLAR_CONTRACT_ID,
+        config.STELLAR_NETWORK,
+      ).catch((error) => {
+        request.log.warn({ err: error, parentId }, "Parent index sync failed");
+      });
       for (const child of bundle.children) {
-        void upsertChildIndex(child);
+        await upsertChildIndex(child).catch((error) => {
+          request.log.warn({ err: error, childId: child.id }, "Child index sync failed");
+        });
       }
       return sendSuccess(reply, { ...bundle.parent, children: bundle.children });
     }
 
     const parent = await getParent(parentId);
-    void upsertParentIndex(parent, config.STELLAR_CONTRACT_ID, config.STELLAR_NETWORK);
+    await upsertParentIndex(parent, config.STELLAR_CONTRACT_ID, config.STELLAR_NETWORK).catch(
+      (error) => {
+        request.log.warn({ err: error, parentId }, "Parent index sync failed");
+      },
+    );
     return sendSuccess(reply, parent);
   });
 
@@ -319,7 +338,9 @@ export async function orderRoutes(app: FastifyInstance) {
 
     let items = await listChildren();
     for (const child of items) {
-      void upsertChildIndex(child);
+      await upsertChildIndex(child).catch((error) => {
+        request.log.warn({ err: error, childId: child.id }, "Child index sync failed");
+      });
     }
 
     if (query.parentId) items = items.filter((c) => c.parent_id === query.parentId);
@@ -366,7 +387,9 @@ export async function orderRoutes(app: FastifyInstance) {
   }, async (request, reply) => {
     const { childId } = parseOrThrow(z.object({ childId: positiveIntIdSchema }), request.params);
     const child = await getChild(childId);
-    void upsertChildIndex(child);
+    await upsertChildIndex(child).catch((error) => {
+      request.log.warn({ err: error, childId }, "Child index sync failed");
+    });
     return sendSuccess(reply, child);
   });
 
@@ -450,6 +473,10 @@ export async function orderRoutes(app: FastifyInstance) {
       childOnchainId: childId,
       onchainStatus: child.status,
       parentFundedAmount: parent.funded_amount,
+      submissionCount: child.submission_count,
+      childProvider: child.provider,
+      parentOwner: parent.owner,
+      parentApprover: parent.approver,
     });
 
     const tx = await buildSettleChildTx({ childId, sourceAccount: body.sourceAccount });

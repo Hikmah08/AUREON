@@ -12,11 +12,16 @@ const challengeBodySchema = z.object({
   walletAddress: stellarPublicKeySchema,
 });
 
-const verifyBodySchema = z.object({
-  walletAddress: stellarPublicKeySchema,
-  nonce: z.string().min(16).max(128),
-  signature: z.string().min(32).max(256),
-});
+const verifyBodySchema = z
+  .object({
+    walletAddress: stellarPublicKeySchema,
+    nonce: z.string().min(16).max(128),
+    signature: z.string().min(32).max(256).optional(),
+    signedXdr: z.string().min(20).max(20000).optional(),
+  })
+  .refine((body) => Boolean(body.signature || body.signedXdr), {
+    message: "Provide either signature (message signing) or signedXdr (challenge transaction).",
+  });
 
 export async function authRoutes(app: FastifyInstance) {
   app.post("/auth/challenge", {

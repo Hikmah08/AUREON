@@ -479,16 +479,48 @@ export async function triggerAiVerification(params: {
 }
 
 /**
+ * Binds verification requests to the current on-chain submission version.
+ * Prevents decisions for a fabricated or stale submission version from being
+ * recorded and later treated as settlement eligibility for another version.
+ */
+export function assertCurrentSubmissionVersion(params: {
+  childOnchainId: number;
+  submissionCount: number;
+  requestedVersion?: number | undefined;
+}): number {
+  if (!Number.isInteger(params.submissionCount) || params.submissionCount <= 0) {
+    throw new ConflictError(
+      `Child #${params.childOnchainId} has no confirmed on-chain submission yet; verification cannot be recorded.`,
+    );
+  }
+  if (
+    params.requestedVersion !== undefined &&
+    params.requestedVersion !== params.submissionCount
+  ) {
+    throw new ConflictError(
+      `Submission version v${params.requestedVersion} does not match the current on-chain submission (v${params.submissionCount}).`,
+    );
+  }
+  return params.submissionCount;
+}
+
+/**
  * Settlement Guard enforced before building a `settle_child` Soroban transaction XDR.
  * Blocks automatic settlement if:
  * - an open dispute exists, OR
- * - an active dual-verification agreement exists and the latest decision is NOT `ELIGIBLE_FOR_SETTLEMENT`.
+ * - an active dual-verification agreement exists and the latest decision for the
+ *   CURRENT on-chain submission is NOT `ELIGIBLE_FOR_SETTLEMENT`, OR
+ * - the coordination agreement is not bound to the on-chain participants.
  * On-chain Soroban contract remains the final authority for escrow balances and `Accepted` status.
  */
 export async function assertSettlementEligibility(params: {
   childOnchainId: number;
   onchainStatus: string;
   parentFundedAmount: string;
+  submissionCount?: number | undefined;
+  childProvider?: string | undefined;
+  parentOwner?: string | undefined;
+  parentApprover?: string | undefined;
 }): Promise<void> {
   if (BigInt(params.parentFundedAmount) <= 0n) {
     throw new ConflictError("Parent escrow is not funded; settlement is blocked.");
@@ -518,10 +550,31 @@ export async function assertSettlementEligibility(params: {
       );
     }
 
+    if (params.childProvider !== undefined && agreement.providerAddress !== params.childProvider) {
+      throw new ConflictError(
+        "Agreement provider does not match the on-chain child provider; settlement is blocked.",
+      );
+    }
+    if (params.parentOwner !== undefined && agreement.ownerAddress !== params.parentOwner) {
+      throw new ConflictError(
+        "Agreement owner does not match the on-chain parent owner; settlement is blocked.",
+      );
+    }
+    if (params.parentApprover !== undefined && agreement.approverAddress !== params.parentApprover) {
+      throw new ConflictError(
+        "Agreement approver does not match the on-chain parent approver; settlement is blocked.",
+      );
+    }
+
     const activeVer = getActiveVersion(agreement);
     if (activeVer.verificationConfig.requireDualApproval) {
       const decisions = await listVerificationDecisions(params.childOnchainId);
-      const latest = decisions[0];
+      const currentVersion =
+        params.submissionCount !== undefined ? Math.max(1, params.submissionCount) : undefined;
+      const latest =
+        currentVersion !== undefined
+          ? decisions.find((d) => d.submissionVersion === currentVersion)
+          : decisions[0];
       if (!latest || latest.overallStatus !== "ELIGIBLE_FOR_SETTLEMENT") {
         throw new ConflictError(
           `Dual verification gate blocked settlement (current decision: ${latest?.overallStatus ?? "AWAITING_VERIFICATION"}). Both founder and AI approval (or a resolved dispute) are required.`,

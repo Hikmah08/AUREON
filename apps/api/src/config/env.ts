@@ -75,7 +75,18 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((value) => value === "true"),
+  // Optional PEM-encoded CA certificate for cloud PostgreSQL providers
+  // (e.g. Supabase). Literal "\n" escape sequences are converted to newlines.
+  DATABASE_CA_CERT: z.string().optional(),
+  DATABASE_SSL_REJECT_UNAUTHORIZED: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((value) => value === "true"),
   REDIS_URL: z.string().url().optional(),
+
+  // Shared secret for the serverless scheduler endpoint GET /api/cron/deadlines
+  // (sent by Vercel Cron or an external scheduler as "Authorization: Bearer <secret>").
+  CRON_SECRET: z.string().min(16).optional(),
 
   // Evidence Storage (local filesystem or S3 / Cloudflare R2 compatible)
   EVIDENCE_STORAGE_BACKEND: z.enum(["local", "s3"]).default("local"),
@@ -159,6 +170,7 @@ export type AppConfig = z.infer<typeof envSchema> & {
   allowHttpRpc: boolean;
   disputeResolvers: string[];
   transactionReconcilerAddresses: string[];
+  databaseCaCert: string | null;
 };
 
 let cachedConfig: AppConfig | null = null;
@@ -202,6 +214,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     }
     if (data.AI_VERIFICATION_BASE_URL && !data.AI_VERIFICATION_BASE_URL.startsWith("https://")) {
       throw new Error("AI_VERIFICATION_BASE_URL must use https:// in production.");
+    }
+    if (env.VERCEL && data.EVIDENCE_STORAGE_BACKEND !== "s3") {
+      throw new Error(
+        "EVIDENCE_STORAGE_BACKEND=s3 is required on Vercel because the serverless filesystem is ephemeral.",
+      );
     }
   }
 
@@ -256,6 +273,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     corsOrigins,
     disputeResolvers,
     transactionReconcilerAddresses,
+    databaseCaCert: data.DATABASE_CA_CERT
+      ? data.DATABASE_CA_CERT.replace(/\\n/g, "\n")
+      : null,
     allowHttpRpc: data.STELLAR_RPC_URL.startsWith("http://"),
   };
 }

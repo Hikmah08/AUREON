@@ -1,5 +1,7 @@
 # AUREON Local Backend Setup
 
+> Docker is used **only** for local PostgreSQL and Redis. For the production cloud topology (Vercel frontend + Vercel API + Supabase PostgreSQL/Storage + Upstash Redis + scheduler) see [`VERCEL_DEPLOYMENT.md`](VERCEL_DEPLOYMENT.md) and [`SUPABASE_SETUP.md`](SUPABASE_SETUP.md).
+
 ## Prerequisites
 
 - Node.js 22.12 or newer

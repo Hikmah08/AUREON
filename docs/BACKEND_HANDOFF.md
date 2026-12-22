@@ -17,18 +17,19 @@ This document describes the completed backend handoff for an independent fronten
 
 ## Implemented Backend Areas
 
-- Wallet challenge authentication.
+- Wallet challenge authentication (SEP-53 message signatures and signed zero-value challenge transaction fallback for wallets without `signMessage`).
 - HMAC session bearer tokens.
 - Parent and child XDR preparation.
 - Agreement lifecycle.
 - Founder and AI verification.
 - Dispute workflow.
-- Deadline processing.
-- Evidence storage.
+- Deadline processing (interval sweep locally; `GET /api/cron/deadlines` with `CRON_SECRET` on serverless).
+- Evidence storage (local filesystem for local development; S3-compatible object storage including Supabase Storage and Cloudflare R2).
 - Reputation facts.
 - Stellar transaction submission and reconciliation metadata.
 - MCP and A2A interoperability.
 - PostgreSQL migrations.
+- Vercel Functions compatibility: `src/application.ts` builds the Fastify app, `src/server.ts` is the detected entry point; production on Vercel requires PostgreSQL (Supabase), Redis (Upstash), S3 evidence storage and `CRON_SECRET`.
 
 ## Implemented APIs
 
@@ -60,9 +61,9 @@ Soroban remains authoritative for financial state.
 
 ## Authentication
 
-The frontend requests a nonce challenge, signs it with the wallet, exchanges the signature for a bearer token and sends that token on protected routes.
+The frontend requests a nonce challenge (`POST /api/auth/challenge`), signs the challenge message with the wallet (SEP-53) or, for wallets without message signing, signs the returned zero-value `transactionXdr`, exchanges the proof at `POST /api/auth/verify` for a bearer token and sends that token on protected routes.
 
-Mutating workflow routes validate bearer identity against role-specific wallet fields.
+Mutating workflow routes validate bearer identity against role-specific wallet fields. The frontend supports Freighter/Varial, LOBSTR, xBull, Albedo, Rabet, Hana Wallet, Bitget Wallet, OneKey, Klever, Cactus Link and Scopuly via `@creit.tech/stellar-wallets-kit`.
 
 ## Stellar Integration
 
@@ -102,15 +103,18 @@ Uploads require the authenticated wallet to be the provider assigned to the chil
 
 Production startup requires:
 
-- `DATABASE_URL`
-- `REDIS_URL`
+- `DATABASE_URL` (e.g. Supabase transaction pooler) with TLS (`DATABASE_SSL=true`, optional `DATABASE_CA_CERT`)
+- `REDIS_URL` (e.g. Upstash `rediss://…`)
 - Strong `AUTH_TOKEN_SECRET`
 - HTTPS Stellar RPC
 - Explicit CORS origins
+- `EVIDENCE_REQUIRE_AUTH=true`
+- `EVIDENCE_STORAGE_BACKEND=s3` with HTTPS S3 endpoint/bucket/credentials (required on Vercel)
 - HTTPS AI/S3 endpoints
+- `CRON_SECRET` when using the serverless scheduler endpoint `GET /api/cron/deadlines`
 - Dedicated operator wallet addresses for manual transaction reconciliation (`TRANSACTION_RECONCILER_ADDRESSES`)
 
-PostgreSQL and Redis are operational dependencies in production.
+PostgreSQL and Redis are operational dependencies in production. Docker is only needed for local development. See `docs/VERCEL_DEPLOYMENT.md` and `docs/SUPABASE_SETUP.md`.
 
 ## Known Limitations
 

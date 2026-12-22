@@ -14,7 +14,10 @@ import {
   createAgreement,
 } from "../services/agreements.js";
 import { type AiProviderAdapter } from "../services/aiVerification.js";
-import { buildSigV4Headers } from "../services/evidenceStorage.js";
+import {
+  buildS3ObjectUrl,
+  buildSigV4Headers,
+} from "../services/evidenceStorage.js";
 import {
   listEnhancedDisputes,
   resetLocalWorkflowStore,
@@ -378,5 +381,43 @@ describe("Dual Verification Engine & Settlement Gate", () => {
     assert.ok(headers.Authorization?.startsWith("AWS4-HMAC-SHA256 Credential=AKIAEXAMPLEKEY/20261220/auto/s3/aws4_request"));
     assert.equal(headers["x-amz-date"], "20261220T000000Z");
     assert.equal(headers["x-amz-content-sha256"], "a".repeat(64));
+  });
+
+  it("builds S3 object URLs with endpoint path prefixes (Supabase Storage-compatible)", () => {
+    const supabaseEndpoint = new URL(
+      "https://abcdefghijklmno.supabase.co/storage/v1/s3",
+    );
+    const key = "12345678-1234-4234-8234-1234567890ab.pdf";
+
+    const pathStyle = buildS3ObjectUrl(
+      supabaseEndpoint,
+      "aureon-evidence",
+      key,
+      true,
+    );
+    assert.equal(
+      pathStyle.toString(),
+      `https://abcdefghijklmno.supabase.co/storage/v1/s3/aureon-evidence/${key}`,
+    );
+
+    const virtualHost = buildS3ObjectUrl(
+      supabaseEndpoint,
+      "aureon-evidence",
+      key,
+      false,
+    );
+    assert.equal(
+      virtualHost.toString(),
+      `https://aureon-evidence.abcdefghijklmno.supabase.co/storage/v1/s3/${key}`,
+    );
+
+    assert.throws(() =>
+      buildS3ObjectUrl(
+        supabaseEndpoint,
+        "aureon-evidence",
+        "../../etc/passwd",
+        true,
+      ),
+    );
   });
 });

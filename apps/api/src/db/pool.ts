@@ -24,9 +24,14 @@ export function getPool(): pg.Pool {
     pool = new Pool({
       connectionString: config.DATABASE_URL,
       max: config.DATABASE_POOL_MAX,
-      ssl: config.DATABASE_SSL ? { rejectUnauthorized: true } : undefined,
+      ssl: config.DATABASE_SSL
+        ? {
+            rejectUnauthorized: config.DATABASE_SSL_REJECT_UNAUTHORIZED,
+            ...(config.databaseCaCert ? { ca: config.databaseCaCert } : {}),
+          }
+        : undefined,
       idleTimeoutMillis: 30_000,
-      connectionTimeoutMillis: 5_000,
+      connectionTimeoutMillis: 15_000,
     });
   }
 

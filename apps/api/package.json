@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node -e \"process.env.NODE_ENV='test'; import('node:child_process').then(cp => { const r = cp.spawnSync(process.execPath, ['--import', 'dotenv/config', '--import', 'tsx', '--test', 'src/__tests__/*.test.ts'], { stdio: 'inherit', env: { ...process.env, NODE_ENV: 'test' } }); process.exit(r.status ?? 1); })\"",
+    "test": "node -e \"process.env.NODE_ENV='test'; import('node:child_process').then(cp => { const r = cp.spawnSync(process.execPath, ['--import', 'dotenv/config', '--import', 'tsx', '--test', '--test-concurrency=1', 'src/__tests__/*.test.ts'], { stdio: 'inherit', env: { ...process.env, NODE_ENV: 'test' } }); process.exit(r.status ?? 1); })\"",
     "test:live": "node --import dotenv/config --import tsx src/__tests__/live-stellar.check.ts",
     "dev": "tsx watch src/server.ts",
     "build": "tsc",

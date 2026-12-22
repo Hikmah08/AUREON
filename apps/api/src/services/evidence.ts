@@ -134,11 +134,15 @@ export async function saveEvidence(input: {
   if (isDatabaseConfigured()) {
     try {
       return await withTransaction(async (client) => {
+        // Advisory transaction lock serializes version assignment per child order.
+        // (PostgreSQL rejects FOR UPDATE on aggregate queries.)
+        await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+          `evidence_metadata:${input.childOnchainId}`,
+        ]);
         const versionRes = await client.query<{ next_version: number }>(
           `SELECT COALESCE(MAX(version), 0) + 1 AS next_version
            FROM evidence_metadata
-           WHERE child_onchain_id = $1
-           FOR UPDATE`,
+           WHERE child_onchain_id = $1`,
           [input.childOnchainId],
         );
         const version = Number(versionRes.rows[0]?.next_version ?? 1);
@@ -247,6 +251,7 @@ export async function getEvidenceById(id: string): Promise<EvidenceRecord> {
     if (res.rows[0]) {
       return { ...res.rows[0], disclaimer: TRUST_DISCLAIMER };
     }
+    throw new NotFoundError(`Evidence record ${id} was not found.`);
   }
 
   const index = await readSidecarIndex();

@@ -56,6 +56,8 @@ curl -X POST http://localhost:4000/api/auth/challenge \
   -d '{"walletAddress":"G..."}'
 ```
 
+`POST /api/auth/challenge` returns `walletAddress`, `nonce`, `message`, `expiresAt` and `transactionXdr` (a zero-value challenge transaction for wallets that cannot sign messages). `POST /api/auth/verify` accepts `{ walletAddress, nonce, signature }` (SEP-53 or raw message signature) **or** `{ walletAddress, nonce, signedXdr }` (the signed challenge transaction). Nonces are single-use and expire after 5 minutes.
+
 ## Overview and Parent Orders
 
 | Method | Route | Authentication | Purpose |
@@ -239,6 +241,7 @@ Workflow resolution:
 |---|---|---|---|
 | GET | `/api/deadlines` | None | List deadline events |
 | POST | `/api/deadlines/sweep` | Bearer | Trigger idempotent deadline sweep |
+| GET | `/api/cron/deadlines` | `Authorization: Bearer $CRON_SECRET` | Serverless scheduler endpoint for the idempotent deadline sweep (used on Vercel instead of the interval timer) |
 
 ## Reputation
 
@@ -255,6 +258,8 @@ Workflow resolution:
 | POST | `/api/transactions/reconcile` | Bearer + configured reconciler wallet | Reconcile pending Stellar transactions |
 
 `TRANSACTION_RECONCILER_ADDRESSES` is a comma-separated operator wallet allowlist. An authenticated wallet outside this list receives `403 FORBIDDEN`; leave the list empty to disable manual reconciliation.
+
+Production on Vercel requires `EVIDENCE_STORAGE_BACKEND=s3` (Supabase Storage, Cloudflare R2 or AWS S3) and a scheduler calling `GET /api/cron/deadlines` with the `CRON_SECRET` bearer token. See `docs/VERCEL_DEPLOYMENT.md` and `docs/SUPABASE_SETUP.md`.
 
 | GET | `/api/transactions/:txHash` | None | Transaction status |
 | GET | `/api/transactions/account/:address` | None | Account Horizon history |

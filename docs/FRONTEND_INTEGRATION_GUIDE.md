@@ -10,14 +10,26 @@ Use `/api` prefixes for every route.
 
 ## Authentication Flow
 
-1. Request `/api/auth/challenge`.
-2. Ask Freighter or another Stellar wallet to sign the challenge message.
-3. Call `/api/auth/verify`.
+1. Request `/api/auth/challenge` — the response includes `message` (SEP-53 message signing) and `transactionXdr` (zero-value challenge transaction for wallets without message signing).
+2. Ask the selected Stellar wallet to sign `message`. If the wallet does not support `signMessage` (for example Albedo or Rabet), sign `transactionXdr` instead.
+3. Call `/api/auth/verify` with `{ walletAddress, nonce, signature }` or `{ walletAddress, nonce, signedXdr }`.
 4. Store the bearer token in application state or secure storage.
 5. Send `Authorization: Bearer <token>` on protected routes.
 6. Refresh/re-authenticate after token expiry.
 
 Do not send private keys or seed phrases.
+
+## Multi-wallet Integration
+
+Use a maintained wallet kit such as `@creit.tech/stellar-wallets-kit` (the AUREON frontend uses v2.8.0 with modules for Freighter/Varial, LOBSTR, xBull, Albedo, Rabet, Hana Wallet, Bitget Wallet, OneKey, Klever, Cactus Link and Scopuly):
+
+- **Connect:** open a picker listing supported wallets, set the selected module, call `fetchAddress()` and read `getNetwork()` when the wallet supports it.
+- **Authenticate:** sign the challenge as described above; the AUREON `WalletProvider` falls back to `transactionXdr` automatically when the wallet rejects `signMessage` as unsupported.
+- **Sign transactions:** call the wallet's `signTransaction(xdr, { address, networkPassphrase })` and submit the signed XDR to `/api/transactions/submit`.
+- **Switch / disconnect:** switching wallets must clear the previous bearer token (`localStorage` keys `aureon.auth.token`, `aureon.auth.expiresAt`) and re-authenticate; call `disconnect()` on the kit when disconnecting.
+- **Network guard:** compare the wallet's reported network with `NEXT_PUBLIC_STELLAR_NETWORK` and disable signing on mismatch; never switch networks automatically.
+
+`@stellar/freighter-api` is now maintained as `@stellar/varial-sdk`; the kit is already on the Varial module.
 
 ## Transaction Flow
 
@@ -138,3 +150,7 @@ The frontend must label backend dual verification and agreement enforcement as c
 It must not claim that V1 cryptographically prevents direct settlement bypass.
 
 Contract V2 design documents describe the planned on-chain solution but V2 is not implemented.
+
+## Cloud Deployment (Vercel)
+
+Both apps deploy as separate Vercel projects from this repository: `apps/web` (Next.js) and `apps/api` (Fastify detected from `apps/api/src/server.ts`). PostgreSQL is Supabase, evidence storage is S3-compatible (Supabase Storage/R2), Redis rate limiting is Upstash, and scheduled deadline sweeps use `GET /api/cron/deadlines` with `CRON_SECRET`. Full settings are in [`docs/VERCEL_DEPLOYMENT.md`](VERCEL_DEPLOYMENT.md) and [`docs/SUPABASE_SETUP.md`](SUPABASE_SETUP.md). Docker is required only for local development.

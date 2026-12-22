@@ -171,7 +171,7 @@ export async function disputeRoutes(app: FastifyInstance) {
 
     const disputeId = crypto.randomUUID();
 
-    void recordAuditLog({
+    await recordAuditLog({
       actorAddress: body.sourceAccount,
       action: "prepare_raise_dispute",
       resourceType: "dispute",
@@ -200,16 +200,29 @@ export async function disputeRoutes(app: FastifyInstance) {
     }
 
     const agreement = await getAgreementRecordByChildId(childId);
-    if (config.REQUIRE_INDEPENDENT_RESOLVER || agreement?.versions.at(-1)?.disputePolicy.requireIndependentResolver) {
+    const requireIndependent =
+      config.REQUIRE_INDEPENDENT_RESOLVER ||
+      agreement?.versions.at(-1)?.disputePolicy.requireIndependentResolver === true;
+    if (requireIndependent) {
       const child = await getChild(childId);
       const parent = await getParent(child.parent_id);
-      if (
-        body.sourceAccount === parent.owner &&
-        config.disputeResolvers.length > 0 &&
-        !config.disputeResolvers.includes(body.sourceAccount)
-      ) {
+      const isProjectParty =
+        body.sourceAccount === parent.owner ||
+        body.sourceAccount === parent.approver ||
+        body.sourceAccount === agreement?.providerAddress;
+      if (isProjectParty && !config.disputeResolvers.includes(body.sourceAccount)) {
         throw new ForbiddenError(
-          "Independent dispute resolution is required; the project owner cannot unilaterally resolve this dispute.",
+          "Independent dispute resolution is required; project parties cannot unilaterally resolve this dispute.",
+        );
+      }
+      if (config.disputeResolvers.length === 0) {
+        throw new ForbiddenError(
+          "Independent dispute resolution is required but DISPUTE_RESOLVER_ADDRESSES is not configured.",
+        );
+      }
+      if (!config.disputeResolvers.includes(body.sourceAccount)) {
+        throw new ForbiddenError(
+          "Connected wallet is not on the authorized DISPUTE_RESOLVER_ADDRESSES allowlist.",
         );
       }
     }
@@ -220,7 +233,7 @@ export async function disputeRoutes(app: FastifyInstance) {
       resolution: body.resolution,
     });
 
-    void recordAuditLog({
+    await recordAuditLog({
       actorAddress: body.sourceAccount,
       action: "prepare_resolve_dispute",
       resourceType: "dispute",
@@ -259,15 +272,23 @@ export async function disputeRoutes(app: FastifyInstance) {
       config.REQUIRE_INDEPENDENT_RESOLVER ||
       agreement?.versions.at(-1)?.disputePolicy.requireIndependentResolver === true;
 
-    if (requireIndependent && agreement) {
-      if (actor === agreement.ownerAddress || actor === agreement.providerAddress) {
+    if (requireIndependent) {
+      if (agreement && (actor === agreement.ownerAddress || actor === agreement.providerAddress || actor === agreement.approverAddress)) {
         throw new ForbiddenError(
-          "An independent resolver is required; neither the owner nor provider may resolve this dispute.",
+          "An independent resolver is required; project parties may not resolve this dispute.",
         );
       }
-    }
-
-    if (
+      if (config.disputeResolvers.length === 0) {
+        throw new ForbiddenError(
+          "Independent dispute resolution is required but DISPUTE_RESOLVER_ADDRESSES is not configured.",
+        );
+      }
+      if (!config.disputeResolvers.includes(actor)) {
+        throw new ForbiddenError(
+          "Connected wallet is not on the authorized DISPUTE_RESOLVER_ADDRESSES allowlist.",
+        );
+      }
+    } else if (
       config.disputeResolvers.length > 0 &&
       !config.disputeResolvers.includes(actor)
     ) {

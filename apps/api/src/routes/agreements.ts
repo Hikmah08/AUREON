@@ -12,7 +12,7 @@ import {
   listAgreements,
   proposeAgreementAmendment,
 } from "../services/agreements.js";
-import { NotFoundError } from "../utils/errors.js";
+import { ConflictError, ForbiddenError, NotFoundError } from "../utils/errors.js";
 import { sendSuccess } from "../utils/response.js";
 import {
   parseOrThrow,
@@ -153,7 +153,45 @@ export async function agreementRoutes(app: FastifyInstance) {
     preHandler: [requireAuth],
     schema: { tags: ["Agreements"], summary: "Create & propose a new versioned Child Order agreement (owner wallet auth)" },
   }, async (request, reply) => {
+    // Authorization takes precedence over field-level validation: an authenticated
+    // wallet claiming a different owner address must receive 403 even if other
+    // fields are malformed.
+    const ownerClaim = z
+      .object({ ownerAddress: stellarPublicKeySchema })
+      .safeParse(request.body);
+    if (
+      ownerClaim.success &&
+      request.authUser!.sub !== ownerClaim.data.ownerAddress
+    ) {
+      throw new ForbiddenError("Only the project owner wallet may create and propose an agreement.");
+    }
+
     const body = parseOrThrow(createAgreementSchema, request.body);
+    if (request.authUser!.sub !== body.ownerAddress) {
+      throw new ForbiddenError("Only the project owner wallet may create and propose an agreement.");
+    }
+    // Bind the agreement to real on-chain participants so off-chain records cannot
+    // squat on a child order or claim roles held by other wallets.
+    const parent = await getParent(body.parentOnchainId);
+    if (parent.owner !== body.ownerAddress || parent.approver !== body.approverAddress) {
+      throw new ForbiddenError(
+        "Agreement owner and approver must match the on-chain parent owner and approver.",
+      );
+    }
+    if (body.childOnchainId) {
+      const child = await getChild(body.childOnchainId);
+      if (child.parent_id !== body.parentOnchainId) {
+        throw new ConflictError(
+          `Child Order #${body.childOnchainId} does not belong to Parent Order #${body.parentOnchainId}.`,
+        );
+      }
+      if (child.provider !== body.providerAddress) {
+        throw new ForbiddenError(
+          `Agreement provider must match the on-chain provider of Child Order #${body.childOnchainId}.`,
+        );
+      }
+    }
+
     const created = await createAgreement(
       {
         parentOnchainId: body.parentOnchainId,
@@ -283,11 +321,49 @@ export async function agreementRoutes(app: FastifyInstance) {
     const body = parseOrThrow(activateBodySchema, request.body ?? {});
     const existing = await getAgreement(id);
     const parent = await getParent(existing.parentOnchainId);
-    let fundedVerified = BigInt(parent.funded_amount) > 0n;
 
-    if (body.childOnchainId) {
-      const child = await getChild(body.childOnchainId);
-      fundedVerified = fundedVerified && child.parent_id === existing.parentOnchainId;
+    if (existing.ownerAddress !== parent.owner) {
+      throw new ForbiddenError(
+        "Agreement owner does not match the on-chain parent owner.",
+      );
+    }
+    if (existing.approverAddress !== parent.approver) {
+      throw new ForbiddenError(
+        "Agreement approver does not match the on-chain parent approver.",
+      );
+    }
+    if (
+      existing.childOnchainId !== null &&
+      body.childOnchainId !== undefined &&
+      body.childOnchainId !== existing.childOnchainId
+    ) {
+      throw new ConflictError(
+        `Agreement is already bound to Child Order #${existing.childOnchainId} and cannot be relinked.`,
+      );
+    }
+
+    const linkedChildId = existing.childOnchainId ?? body.childOnchainId ?? null;
+    let ownedByParent = true;
+    let providerMatches = true;
+    if (linkedChildId !== null) {
+      const child = await getChild(linkedChildId);
+      ownedByParent = child.parent_id === existing.parentOnchainId;
+      providerMatches = child.provider === existing.providerAddress;
+    }
+
+    let fundedVerified = BigInt(parent.funded_amount) > 0n;
+    if (linkedChildId !== null) {
+      fundedVerified = fundedVerified && ownedByParent && providerMatches;
+      if (!ownedByParent) {
+        throw new ConflictError(
+          `Child Order #${linkedChildId} does not belong to Parent Order #${existing.parentOnchainId}.`,
+        );
+      }
+      if (!providerMatches) {
+        throw new ForbiddenError(
+          `Agreement provider does not match the on-chain provider for Child Order #${linkedChildId}.`,
+        );
+      }
     }
 
     const activated = await activateAgreementWithFunding({

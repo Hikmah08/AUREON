@@ -1,16 +1,16 @@
+import crypto from "node:crypto";
 import { dbQuery } from "../db/pool.js";
 import { canUsePostgres } from "../db/workflowStore.js";
 
 /**
- * Generates a unique positive integer child ID for isolated test runs so
- * parallel test files never collide on PostgreSQL UNIQUE constraints.
+ * Generates a unique synthetic child ID for isolated test runs.
+ * Uses a random range far above real on-chain IDs (4e12..8e12) so repeated
+ * runs and reused PIDs can never collide with stale fixtures or on-chain IDs.
  */
 let seq = 0;
 export function nextTestChildId(): number {
   seq += 1;
-  // Combine timestamp low bits, pid, and local sequence inside JS safe int range
-  const base = 900_000_000 + (process.pid % 10_000) * 10_000 + seq * 7;
-  return base + Math.floor(Math.random() * 6);
+  return 4_000_000_000_000 + crypto.randomInt(0, 4_000_000_000_000) + seq;
 }
 
 /**

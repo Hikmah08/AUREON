@@ -10,10 +10,12 @@ import {
 import { requireAuth } from "../middleware/auth.js";
 import { listEvidenceForChild, readEvidenceFile } from "../services/evidence.js";
 import {
+  assertCurrentSubmissionVersion,
   submitFounderReview,
   triggerAiVerification,
 } from "../services/verification.js";
 import { getConfig } from "../config/env.js";
+import { ConflictError, ForbiddenError } from "../utils/errors.js";
 import { sendSuccess } from "../utils/response.js";
 import {
   parseOrThrow,
@@ -110,10 +112,20 @@ export async function verificationRoutes(app: FastifyInstance) {
 
     const child = await getChild(childId);
     const parent = await getParent(child.parent_id);
+    if (request.authUser!.sub !== parent.approver) {
+      throw new ForbiddenError(
+        `Only the authorized approver (${parent.approver}) may submit a founder verdict.`,
+      );
+    }
+    const submissionVersion = assertCurrentSubmissionVersion({
+      childOnchainId: childId,
+      submissionCount: child.submission_count,
+      requestedVersion: body.submissionVersion,
+    });
 
     const result = await submitFounderReview({
       childOnchainId: childId,
-      submissionVersion: body.submissionVersion,
+      submissionVersion,
       approverAddress: request.authUser!.sub,
       expectedApproverAddress: parent.approver,
       verdict: body.verdict,
@@ -134,12 +146,20 @@ export async function verificationRoutes(app: FastifyInstance) {
     const body = parseOrThrow(runAiBodySchema, request.body ?? {});
 
     const child = await getChild(childId);
-    const submissionVersion =
-      body.submissionVersion ?? Math.max(1, child.submission_count);
-    const evidenceHash =
-      body.evidenceHash ?? child.evidence_hash ?? "0".repeat(64);
-
-    if (/^0+$/.test(evidenceHash)) {
+    const parent = await getParent(child.parent_id);
+    const actor = request.authUser!.sub;
+    if (actor !== child.provider && actor !== parent.owner && actor !== parent.approver) {
+      throw new ForbiddenError(
+        "Only the child provider or the parent owner/approver may trigger AI verification.",
+      );
+    }
+    const submissionVersion = assertCurrentSubmissionVersion({
+      childOnchainId: childId,
+      submissionCount: child.submission_count,
+      requestedVersion: body.submissionVersion,
+    });
+    const onchainEvidenceHash = child.evidence_hash;
+    if (!onchainEvidenceHash || /^0+$/.test(onchainEvidenceHash)) {
       return reply.code(409).send({
         success: false,
         error: {
@@ -148,6 +168,12 @@ export async function verificationRoutes(app: FastifyInstance) {
         },
       });
     }
+    if (body.evidenceHash && body.evidenceHash.toLowerCase() !== onchainEvidenceHash.toLowerCase()) {
+      throw new ConflictError(
+        "Provided evidence hash does not match the current on-chain submission for this child order.",
+      );
+    }
+    const evidenceHash = onchainEvidenceHash;
 
     const evidenceRecords = await listEvidenceForChild(childId);
     const evidences = await Promise.all(

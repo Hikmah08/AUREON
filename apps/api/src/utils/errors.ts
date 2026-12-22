@@ -158,7 +158,33 @@ export class ContractCallError extends AppError {
   }
 }
 
+/**
+ * Detects PostgreSQL connection-level failures (SQLSTATE class 08, pool timeouts,
+ * terminated connections) so routes can return a consistent 503 instead of a
+ * generic 500 while still propagating real SQL/constraint errors.
+ */
+export function isDatabaseConnectionError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { code?: unknown; message?: unknown };
+  if (typeof candidate.code === "string") {
+    if (candidate.code.startsWith("08")) return true;
+    if (["ECONNREFUSED", "ECONNRESET", "ETIMEDOUT"].includes(candidate.code)) {
+      return true;
+    }
+  }
+  const message =
+    typeof candidate.message === "string"
+      ? candidate.message
+      : error instanceof Error
+        ? error.message
+        : "";
+  return /Connection terminated|connection timeout|ECONNRESET|ECONNREFUSED|timeout exceeded when trying to connect/i.test(
+    message,
+  );
+}
+
 export function extractContractErrorCode(error: unknown): number | null {
+
   const message =
     error instanceof Error ? error.message : typeof error === "string" ? error : "";
 

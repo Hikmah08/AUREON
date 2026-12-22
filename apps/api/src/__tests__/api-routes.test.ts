@@ -1,6 +1,10 @@
 import { describe, it, after } from "node:test";
 import assert from "node:assert/strict";
-import { buildApp } from "../server.js";
+import { Keypair } from "@stellar/stellar-sdk";
+import { buildApp } from "../application.js";
+import { resetConfigCache } from "../config/env.js";
+import { signSessionToken } from "../services/auth.js";
+import { isDatabaseConnectionError } from "../utils/errors.js";
 
 const app = await buildApp({ logger: false });
 
@@ -70,5 +74,196 @@ describe("REST API surface & security checks", () => {
     assert.equal(res.statusCode, 404);
     assert.equal(res.json().success, false);
     assert.equal(res.json().error.code, "ROUTE_NOT_FOUND");
+  });
+
+  it("exposes evidence verification only at POST /api/evidence/:id/verify", () => {
+    assert.equal(
+      app.hasRoute({ method: "POST", url: "/api/evidence/:id/verify" }),
+      true,
+    );
+    assert.equal(
+      app.hasRoute({ method: "POST", url: "/api/evidence/verify/:id" }),
+      false,
+    );
+  });
+
+  it("returns 403 before field validation when a caller claims another owner on agreement creation", async () => {
+    const caller = Keypair.random().publicKey();
+    const claimedOwner = Keypair.random().publicKey();
+    const { token } = signSessionToken(caller);
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/agreements",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        parentOnchainId: 2,
+        ownerAddress: claimedOwner,
+        providerAddress: caller,
+        approverAddress: caller,
+        // Deliberately invalid fields: authorization must take precedence.
+        title: "x",
+        description: "short",
+        deliverables: ["d"],
+        acceptanceCriteria: [
+          { criterionKey: "c1", title: "C1", description: "x", required: true },
+        ],
+        budgetUsdc: "1",
+        submissionDeadline: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+    });
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.json().error.code, "FORBIDDEN");
+  });
+
+  it("still validates malformed agreement payloads for authorized callers", async () => {
+    const caller = Keypair.random().publicKey();
+    const { token } = signSessionToken(caller);
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/agreements",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { title: "x" },
+    });
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.json().error.code, "VALIDATION_ERROR");
+  });
+
+  it("classifies PostgreSQL connection failures separately from SQL constraint errors", () => {
+    const terminated = Object.assign(
+      new Error("Connection terminated due to connection timeout"),
+      { code: "ETIMEDOUT" },
+    );
+    const sqlState = Object.assign(new Error("terminating connection"), {
+      code: "08006",
+    });
+    const refused = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:5432"), {
+      code: "ECONNREFUSED",
+    });
+    const uniqueViolation = Object.assign(new Error("duplicate key value"), {
+      code: "23505",
+    });
+    const deadlock = Object.assign(new Error("deadlock detected"), { code: "40P01" });
+
+    assert.equal(isDatabaseConnectionError(terminated), true);
+    assert.equal(isDatabaseConnectionError(sqlState), true);
+    assert.equal(isDatabaseConnectionError(refused), true);
+    assert.equal(isDatabaseConnectionError(uniqueViolation), false);
+    assert.equal(isDatabaseConnectionError(deadlock), false);
+    assert.equal(isDatabaseConnectionError(new Error("generic internal failure")), false);
+  });
+
+  it("protects the serverless cron deadline endpoint with CRON_SECRET", async () => {
+    const res = await app.inject({ method: "GET", url: "/api/cron/deadlines" });
+    assert.equal(res.statusCode, 401);
+    assert.equal(res.json().error.code, "UNAUTHORIZED");
+
+    const wrong = await app.inject({
+      method: "GET",
+      url: "/api/cron/deadlines",
+      headers: { authorization: "Bearer wrong-secret-value" },
+    });
+    assert.equal(wrong.statusCode, 401);
+  });
+
+  it("accepts challenge transaction XDR on /api/auth/verify only alongside a valid proof", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/auth/verify",
+      payload: {
+        walletAddress: "GCQLIV2IRXOYH63BFJ4PPPWH4HDNS446WXL7RVDQ5JBE6XYDEV33G5YQ",
+        nonce: "a".repeat(32),
+      },
+    });
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.json().error.code, "VALIDATION_ERROR");
+  });
+
+  it("falls back to in-memory rate limiting when Redis is unreachable in non-production", async () => {
+    const prevRedis = process.env.REDIS_URL;
+    const prevNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "test";
+    process.env.REDIS_URL = "redis://127.0.0.1:6399";
+    resetConfigCache();
+    try {
+      const degraded = await buildApp({ logger: false });
+      try {
+        const res = await degraded.inject({ method: "GET", url: "/api/contract" });
+        assert.equal(res.statusCode, 200);
+      } finally {
+        await degraded.close();
+      }
+    } finally {
+      if (prevRedis === undefined) delete process.env.REDIS_URL;
+      else process.env.REDIS_URL = prevRedis;
+      if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = prevNodeEnv;
+      resetConfigCache();
+    }
+  });
+
+  it("fails fast when Redis is configured but unreachable in production", async () => {
+    const prev = {
+      NODE_ENV: process.env.NODE_ENV,
+      REDIS_URL: process.env.REDIS_URL,
+      DATABASE_URL: process.env.DATABASE_URL,
+      AUTH_TOKEN_SECRET: process.env.AUTH_TOKEN_SECRET,
+      CORS_ORIGINS: process.env.CORS_ORIGINS,
+      EVIDENCE_REQUIRE_AUTH: process.env.EVIDENCE_REQUIRE_AUTH,
+      STELLAR_RPC_URL: process.env.STELLAR_RPC_URL,
+    };
+    process.env.NODE_ENV = "production";
+    process.env.REDIS_URL = "redis://127.0.0.1:6399";
+    process.env.DATABASE_URL = "postgres://aureon:aureon@127.0.0.1:5432/aureon";
+    process.env.AUTH_TOKEN_SECRET = "x".repeat(40);
+    process.env.CORS_ORIGINS = "https://app.aureon.example";
+    process.env.EVIDENCE_REQUIRE_AUTH = "true";
+    process.env.STELLAR_RPC_URL = "https://soroban-testnet.stellar.org";
+    resetConfigCache();
+    try {
+      await assert.rejects(
+        () => buildApp({ logger: false }),
+        /REDIS_URL is configured but Redis is unavailable/,
+      );
+    } finally {
+      for (const [key, value] of Object.entries(prev)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      resetConfigCache();
+    }
+  });
+
+  it("requires cloud object storage on Vercel production deployments", async () => {
+    const { loadConfig } = await import("../config/env.js");
+    const base = {
+      NODE_ENV: "production",
+      AUTH_TOKEN_SECRET: "x".repeat(40),
+      CORS_ORIGINS: "https://app.aureon.example",
+      DATABASE_URL: "postgresql://user:pass@db.example.com:6543/postgres",
+      REDIS_URL: "rediss://default:pass@redis.example.com:6379",
+      EVIDENCE_REQUIRE_AUTH: "true",
+      VERCEL: "1",
+    };
+
+    assert.throws(
+      () => loadConfig({ ...base, EVIDENCE_STORAGE_BACKEND: "local" }),
+      /EVIDENCE_STORAGE_BACKEND=s3 is required on Vercel/,
+    );
+
+    const parsed = loadConfig({
+      ...base,
+      EVIDENCE_STORAGE_BACKEND: "s3",
+      S3_ENDPOINT: "https://project.supabase.co/storage/v1/s3",
+      S3_BUCKET: "aureon-evidence",
+      S3_ACCESS_KEY_ID: "key",
+      S3_SECRET_ACCESS_KEY: "secret",
+      CRON_SECRET: "cron-secret-value-123456",
+      DATABASE_CA_CERT: "-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE-----",
+    });
+    assert.equal(parsed.EVIDENCE_STORAGE_BACKEND, "s3");
+    assert.equal(parsed.CRON_SECRET, "cron-secret-value-123456");
+    assert.ok(parsed.databaseCaCert?.includes("\nabc\n"));
   });
 });
