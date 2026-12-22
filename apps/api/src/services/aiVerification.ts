@@ -30,6 +30,41 @@ const aiVerdictPayloadSchema = z.object({
 
 export type AiVerdictPayload = z.infer<typeof aiVerdictPayloadSchema>;
 
+const OPENAI_VERDICT_JSON_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "verdict",
+    "confidence",
+    "criteriaResults",
+    "supportingEvidence",
+    "identifiedShortcomings",
+    "explanation",
+  ],
+  properties: {
+    verdict: { type: "string", enum: ["APPROVED", "REJECTED", "INCONCLUSIVE"] },
+    confidence: { type: "number" },
+    criteriaResults: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["criterionKey", "title", "status", "evidence", "notes"],
+        properties: {
+          criterionKey: { type: "string" },
+          title: { type: "string" },
+          status: { type: "string", enum: ["MET", "NOT_MET", "INCONCLUSIVE"] },
+          evidence: { type: "string" },
+          notes: { type: "string" },
+        },
+      },
+    },
+    supportingEvidence: { type: "array", items: { type: "string" } },
+    identifiedShortcomings: { type: "array", items: { type: "string" } },
+    explanation: { type: "string" },
+  },
+} as const;
+
 export interface AiProviderAdapter {
   readonly providerName: string;
   readonly modelName: string;
@@ -101,7 +136,7 @@ export function createConfiguredAiAdapter(): AiProviderAdapter | null {
   const maxRetries = config.AI_VERIFICATION_MAX_RETRIES;
 
   if (provider === "openai") {
-    const modelName = config.AI_VERIFICATION_MODEL || "gpt-4o-mini";
+    const modelName = config.AI_VERIFICATION_MODEL || "gpt-6-luna";
     const baseUrl = config.AI_VERIFICATION_BASE_URL || "https://api.openai.com/v1";
     return {
       providerName: "openai",
@@ -117,8 +152,15 @@ export function createConfiguredAiAdapter(): AiProviderAdapter | null {
             },
             body: JSON.stringify({
               model: modelName,
-              temperature: 0,
-              response_format: { type: "json_object" },
+              // Omit temperature: reasoning models may reject non-default sampling values.
+              response_format: {
+                type: "json_schema",
+                json_schema: {
+                  name: "aureon_verification_verdict",
+                  strict: true,
+                  schema: OPENAI_VERDICT_JSON_SCHEMA,
+                },
+              },
               messages: [
                 { role: "system", content: systemPrompt },
                 { role: "user", content: userPrompt },

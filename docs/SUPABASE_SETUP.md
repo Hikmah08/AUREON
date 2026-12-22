@@ -14,15 +14,15 @@ A dedicated Supabase project already exists and is configured for AUREON:
 | Status | `ACTIVE_HEALTHY` |
 | API URL | `https://monjbojzsetyhpveahsq.supabase.co` |
 | Database host | `db.monjbojzsetyhpveahsq.supabase.co` (PostgreSQL 17.12) |
-| Migrations | `001_initial_schema`, `002_agreements_verification_deadlines`, `003_transaction_reconciliation` applied; the three version rows are present in `public.schema_migrations` |
-| Tables | 31 public tables (32 including `schema_migrations`) |
+| Migrations | `001_initial_schema`, `002_agreements_verification_deadlines`, `003_transaction_reconciliation`, `004_rate_limit_buckets` applied; the four version rows are present in `public.schema_migrations` |
+| Tables | 32 public tables (33 including `schema_migrations`) |
 | Evidence bucket | `aureon-evidence` — private (`public = false`), 4 MiB file limit, MIME allow-list matching the API (`pdf`, `json`, `plain`, `csv`, `markdown`, `png`, `jpeg`, `webp`, `zip`) |
 
 Still required from the project owner (these values are secrets and are deliberately not retrievable by tools):
 
 1. **Database password** (or the full Supabase **transaction pooler** `DATABASE_URL`, port `6543`) — set it on the Vercel API project.
 2. **Storage S3 access key ID + secret** (Supabase Dashboard → Project Settings → Storage → S3 access keys) — set `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` on the Vercel API project.
-3. **Upstash Redis `rediss://` URL** for distributed rate limiting (see `docs/VERCEL_DEPLOYMENT.md` §2.2).
+3. **Upstash Redis `rediss://` URL (optional, preferred)** for distributed rate limiting. If omitted, production uses the shared PostgreSQL `rate_limit_buckets` table (migration `004`) with fail-closed behavior (see `docs/VERCEL_DEPLOYMENT.md` §2.2).
 4. **Vercel access token / login** to create and deploy the two Vercel projects (`apps/api`, `apps/web`).
 
 The local Docker PostgreSQL database was not modified or reset; existing local rows were left in place. Copying local rows into Supabase is optional (see §2, "Migrating existing local data").
@@ -54,11 +54,12 @@ DATABASE_POOL_MAX=5
 
 > Status for project `monjbojzsetyhpveahsq`: **already applied** (the three SQL files were run in order and the three `schema_migrations` rows were inserted). The steps below are how to reproduce or apply them to another project.
 
-The repository contains three additive migrations:
+The repository contains four additive migrations:
 
 - `apps/api/src/db/migrations/001_initial_schema.sql`
 - `apps/api/src/db/migrations/002_agreements_verification_deadlines.sql`
 - `apps/api/src/db/migrations/003_transaction_reconciliation.sql`
+- `apps/api/src/db/migrations/004_rate_limit_buckets.sql`
 
 They only create tables, indexes and constraints (`CREATE TABLE IF NOT EXISTS`, `ALTER TABLE … ADD COLUMN IF NOT EXISTS`). They do not drop or reset data. Migration history is tracked in `schema_migrations`.
 
@@ -72,13 +73,13 @@ npm --prefix apps/api run db:migrate
 DATABASE_URL="..." DATABASE_SSL=true npm --prefix apps/api run db:status
 ```
 
-Expected output: `[APPLIED] 001_initial_schema`, `[APPLIED] 002_agreements_verification_deadlines`, `[APPLIED] 003_transaction_reconciliation`.
+Expected output: `[APPLIED] 001_initial_schema` through `[APPLIED] 004_rate_limit_buckets`.
 
-Alternative: paste the three `.sql` files (in order) into the Supabase SQL editor and then insert the version rows into `schema_migrations`:
+Alternative: paste the four `.sql` files (in order) into the Supabase SQL editor and then insert the version rows into `schema_migrations`:
 
 ```sql
 INSERT INTO schema_migrations (version)
-VALUES ('001_initial_schema'), ('002_agreements_verification_deadlines'), ('003_transaction_reconciliation')
+VALUES ('001_initial_schema'), ('002_agreements_verification_deadlines'), ('003_transaction_reconciliation'), ('004_rate_limit_buckets')
 ON CONFLICT (version) DO NOTHING;
 ```
 
@@ -122,9 +123,10 @@ The API signs GET/PUT/DELETE requests with AWS SigV4 and preserves the `/storage
 
 | Need | Service | Variable |
 |---|---|---|
-| Distributed rate limiting | Upstash Redis (TLS) | `REDIS_URL=rediss://default:<password>@<host>:6379` |
+| Distributed rate limiting (preferred) | Upstash Redis (TLS) | `REDIS_URL=rediss://default:<password>@<host>:6379` |
+| Distributed rate limiting (fallback) | Supabase PostgreSQL `rate_limit_buckets` | Leave `REDIS_URL` unset; enabled automatically in production |
 | Scheduled deadline sweeps | Vercel Cron or external scheduler | `CRON_SECRET` + `GET /api/cron/deadlines` (see `docs/VERCEL_DEPLOYMENT.md` §2.3) |
-| AI verification (optional) | OpenAI/Anthropic/Gemini/custom | `AI_VERIFICATION_PROVIDER`, `AI_VERIFICATION_API_KEY`, optional `AI_VERIFICATION_MODEL`/`AI_VERIFICATION_BASE_URL` |
+| AI verification (optional) | OpenAI (default `gpt-6-luna`, strict JSON Schema structured outputs), Anthropic, Gemini or custom | `AI_VERIFICATION_PROVIDER`, `AI_VERIFICATION_API_KEY`, optional `AI_VERIFICATION_MODEL`/`AI_VERIFICATION_BASE_URL` |
 
 With these configured, **Docker is only required for local development** (`docker compose up -d postgres redis`).
 

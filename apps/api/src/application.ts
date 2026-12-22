@@ -23,6 +23,7 @@ import { verificationRoutes } from "./routes/verification.js";
 import { deadlineRoutes } from "./routes/deadlines.js";
 import { reputationRoutes } from "./routes/reputation.js";
 import { processDueDeadlines } from "./services/deadlines.js";
+import { PostgresRateLimitStore } from "./services/rateLimitStore.js";
 import { AppError, isDatabaseConnectionError } from "./utils/errors.js";
 import { sendError, sendSuccess } from "./utils/response.js";
 
@@ -77,6 +78,14 @@ export async function buildApp(options?: { logger?: boolean }) {
     ? await connectRateLimitRedis(config.REDIS_URL, config.NODE_ENV)
     : null;
   activeRedis = redis;
+  // Production without Upstash Redis uses a shared PostgreSQL-backed store so
+  // serverless instances still enforce one rate limit and fail closed on DB errors.
+  const usePostgresRateLimit = redis === null && config.NODE_ENV === "production";
+  const rateLimitStoreKind = redis
+    ? "redis"
+    : usePostgresRateLimit
+      ? "postgres"
+      : "memory";
 
   const app = Fastify({
     logger:
@@ -139,7 +148,11 @@ export async function buildApp(options?: { logger?: boolean }) {
     max: config.RATE_LIMIT_MAX,
     timeWindow: config.RATE_LIMIT_WINDOW_MS,
     ...(redis ? { redis, nameSpace: "aureon-api:" } : {}),
+    ...(usePostgresRateLimit ? { store: PostgresRateLimitStore } : {}),
   });
+  if (options?.logger !== false) {
+    app.log.info({ rateLimitStore: rateLimitStoreKind }, "API rate limiter configured");
+  }
 
   // Multipart evidence uploads with strict size & file count limits
   await app.register(multipart, {

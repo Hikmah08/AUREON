@@ -21,7 +21,11 @@ import {
   ValidationError,
 } from "../utils/errors.js";
 import { getActiveVersion } from "./agreements.js";
-import { runAiEvaluation, type AiProviderAdapter } from "./aiVerification.js";
+import {
+  createConfiguredAiAdapter,
+  runAiEvaluation,
+  type AiProviderAdapter,
+} from "./aiVerification.js";
 import type {
   AiVerdict,
   AiVerificationReport,
@@ -464,17 +468,80 @@ export async function triggerAiVerification(params: {
 
     return { job, report, decision, deduplicated: false };
   } catch (error) {
+    const failureMessage = error instanceof Error ? error.message : "AI verification failed.";
     job.status = "failed";
-    job.lastError = error instanceof Error ? error.message : "AI verification failed.";
+    job.lastError = failureMessage;
     job.updatedAt = new Date().toISOString();
     await saveVerificationJob(job);
+
+    const configuredAdapter =
+      params.adapter === undefined ? createConfiguredAiAdapter() : params.adapter;
+    const category = activeVer?.verificationCategory ?? params.category ?? "general";
+    const criteria = activeVer?.acceptanceCriteria ?? [];
+    const fallbackReport: AiVerificationReport = {
+      id: crypto.randomUUID(),
+      jobId: job.id,
+      agreementId: agreement?.id ?? null,
+      childOnchainId: params.childOnchainId,
+      submissionVersion: params.submissionVersion,
+      category,
+      verdict: "INCONCLUSIVE",
+      confidence: 0,
+      criteriaResults:
+        criteria.length > 0
+          ? criteria.map((criterion) => ({
+              criterionKey: criterion.criterionKey,
+              title: criterion.title,
+              status: "INCONCLUSIVE" as const,
+              evidence: "AI provider evaluation failed before producing a verdict.",
+              notes: `Provider failure recorded: ${failureMessage.slice(0, 300)}`,
+            }))
+          : [
+              {
+                criterionKey: "overall_deliverable",
+                title: "Overall deliverable completeness",
+                status: "INCONCLUSIVE" as const,
+                evidence: "AI provider evaluation failed before producing a verdict.",
+                notes: `Provider failure recorded: ${failureMessage.slice(0, 300)}`,
+              },
+            ],
+      supportingEvidence: [],
+      identifiedShortcomings: [
+        `AI verification provider failed: ${failureMessage.slice(0, 300)}`,
+        "No AI approval or rejection was fabricated; human review is required.",
+      ],
+      explanation:
+        "AI verification provider failed or returned an invalid response. Recorded as INCONCLUSIVE so settlement remains locked and human review is required.",
+      providerName: configuredAdapter?.providerName ?? "unavailable",
+      modelName: configuredAdapter?.modelName ?? "unknown",
+      evaluatedEvidenceHash: params.evidenceHash,
+      createdAt: job.updatedAt,
+    };
+    await saveVerificationReport(fallbackReport);
+    await appendAuditEvent({
+      id: crypto.randomUUID(),
+      entityType: "ai_verification",
+      entityId: fallbackReport.id,
+      eventType: "ai_verdict_recorded",
+      actorAddress: null,
+      payload: {
+        childOnchainId: params.childOnchainId,
+        submissionVersion: params.submissionVersion,
+        verdict: "INCONCLUSIVE",
+        confidence: 0,
+        provider: fallbackReport.providerName,
+        model: fallbackReport.modelName,
+        failure: failureMessage,
+      },
+      createdAt: job.updatedAt,
+    });
 
     const decision = await recomputeDecision({
       childOnchainId: params.childOnchainId,
       submissionVersion: params.submissionVersion,
     });
 
-    return { job, report: null, decision, deduplicated: false };
+    return { job, report: fallbackReport, decision, deduplicated: false };
   }
 }
 

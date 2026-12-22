@@ -1,6 +1,6 @@
 # AUREON — Cloud Deployment (Vercel frontend + Vercel API, Supabase, Upstash)
 
-> This document describes the production topology and the exact settings to deploy **both** `apps/web` and `apps/api` as two separate Vercel projects. The Supabase project (`monjbojzsetyhpveahsq`) and its migrations/evidence bucket are provisioned (see `docs/SUPABASE_SETUP.md` §0), but the Vercel deployment itself has not been performed in this workspace because no Vercel token, database password, Storage S3 keys or Upstash URL were available; see §9 for what is required to finish deployment.
+> This document describes the production topology and the exact settings to deploy **both** `apps/web` and `apps/api` as two separate Vercel projects. The Supabase project (`monjbojzsetyhpveahsq`) is provisioned with migrations `001`–`004` and the private evidence bucket (see `docs/SUPABASE_SETUP.md` §0). Upstash Redis is optional (preferred); without it the API uses a shared PostgreSQL rate-limit store. The Vercel deployment itself has not been performed in this workspace because no Vercel token, database password or Storage S3 keys were available; see §9.
 
 ## 1. Target architecture (no Docker in production)
 
@@ -10,7 +10,8 @@
 | Fastify v5 API (`apps/api`) | **Vercel project #2** (Root Directory `apps/api`) | One Vercel Function running the whole Fastify app (`src/server.ts`, Fastify detection) |
 | PostgreSQL | **Supabase** (managed PostgreSQL) | Workflow metadata, agreements, verification, disputes, evidence metadata, transaction index |
 | Evidence object storage | **Supabase Storage** (S3-compatible endpoint) or Cloudflare R2 / AWS S3 | Uploaded evidence files (Vercel's filesystem is ephemeral) |
-| Redis | **Upstash Redis** (`rediss://…`) | Distributed API rate limiting (`@fastify/rate-limit` Redis store) |
+| Redis (preferred) | **Upstash Redis** (`rediss://…`) | Distributed API rate limiting via `@fastify/rate-limit` |
+| PostgreSQL rate-limit fallback | **Supabase PostgreSQL** (`rate_limit_buckets`, migration 004) | Shared, fail-closed rate limiting when `REDIS_URL` is not configured |
 | Deadline sweep | **Vercel Cron** or any external scheduler (QStash, cron-job.org, GitHub Actions) calling `GET /api/cron/deadlines` with `Authorization: Bearer $CRON_SECRET` | Serverless-safe replacement for the long-running interval sweep |
 | Stellar / Soroban RPC + Contract V1 | Public Stellar infrastructure (existing Testnet deployment, unchanged) | Authoritative financial state |
 
@@ -59,8 +60,8 @@ All of these are validated at startup by `apps/api/src/config/env.ts`. Invalid p
 | `DATABASE_SSL_REJECT_UNAUTHORIZED` | `true` | Keep verification on; supply `DATABASE_CA_CERT` if needed |
 | `DATABASE_CA_CERT` | Supabase CA certificate PEM (optional) | `\n` escapes are supported |
 | `DATABASE_POOL_MAX` | `5` | Keep small for serverless + Supabase pooler |
-| `REDIS_URL` | `rediss://default:<password>@<upstash-host>:6379` | Upstash Redis TLS URI; required in production |
-| `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` | `120` / `60000` | Per-IP limits backed by Redis |
+| `REDIS_URL` | `rediss://default:<password>@<upstash-host>:6379` | Optional/preferred. When set, Upstash Redis stores rate-limit counters and startup fails fast if Redis is unreachable. When omitted, production uses the shared PostgreSQL `rate_limit_buckets` store (fail closed on DB errors). |
+| `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` | `120` / `60000` | Per-IP limits backed by Redis or the PostgreSQL fallback |
 | `EVIDENCE_STORAGE_BACKEND` | `s3` | **Required on Vercel** — startup fails if set to `local` on Vercel |
 | `EVIDENCE_REQUIRE_AUTH` | `true` | Required in production |
 | `EVIDENCE_MAX_FILE_BYTES` | `4194304` (4 MB) | Vercel Functions cap request bodies at ~4.5 MB |
@@ -69,7 +70,7 @@ All of these are validated at startup by `apps/api/src/config/env.ts`. Invalid p
 | `S3_BUCKET` | `aureon-evidence` | |
 | `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | Supabase Storage S3 access keys | Server-side secrets only |
 | `S3_FORCE_PATH_STYLE` | `true` | Matches Supabase Storage S3 |
-| `AI_VERIFICATION_PROVIDER` | `none` (honest `INCONCLUSIVE`) or `openai`/`anthropic`/`gemini`/`custom` | If configured, the key stays server-side |
+| `AI_VERIFICATION_PROVIDER` | `none` (honest `INCONCLUSIVE`) or `openai`/`anthropic`/`gemini`/`custom` | If configured, the key stays server-side. For OpenAI, also set `AI_VERIFICATION_API_KEY` and optionally `AI_VERIFICATION_MODEL` (default `gpt-6-luna`, Chat Completions with strict JSON Schema structured outputs). |
 | `CRON_SECRET` | random string ≥ 16 chars | Shared secret for `GET /api/cron/deadlines` |
 | `TRANSACTION_RECONCILER_ADDRESSES` | comma-separated `G…` allowlist | Optional operator wallets allowed to call `POST /api/transactions/reconcile` |
 | `DISPUTE_RESOLVER_ADDRESSES` / `REQUIRE_INDEPENDENT_RESOLVER` | allowlist / `false` | Dispute policy |
@@ -97,7 +98,7 @@ It runs the same idempotent `processDueDeadlines()` sweep used by `POST /api/dea
 
 - **Request body limit ~4.5 MB** on Vercel Functions. Evidence files uploaded through `POST /api/evidence` must be smaller than that when the API is hosted on Vercel; the API enforces `EVIDENCE_MAX_FILE_BYTES`. Keep `EVIDENCE_MAX_FILE_BYTES` at or below `4194304` in production.
 - **Ephemeral filesystem** — local evidence storage and the legacy local workflow snapshot file are not used; PostgreSQL + S3-compatible object storage are required.
-- **Cold starts** — the first request after idle opens PostgreSQL and Redis connections; `GET /api/health` and `GET /health` report database connectivity.
+- **Cold starts** — the first request after idle opens PostgreSQL (and Redis when `REDIS_URL` is configured); `GET /api/health` and `GET /health` report database connectivity.
 - **Long-running timers** are not available; use the cron endpoint above.
 
 ## 3. Frontend deployment (`apps/web` as a Vercel project)
@@ -164,8 +165,8 @@ All wallets are browser-side only; no seed phrases or keys ever reach AUREON ser
 
 ## 6. Deployment checklist
 
-1. Supabase project **done** — project `monjbojzsetyhpveahsq` exists with migrations `001`–`003` applied and private bucket `aureon-evidence` created (see `docs/SUPABASE_SETUP.md` §0). Still supply the DB password/pooler URL and Storage S3 access keys.
-2. Create an Upstash Redis database (TLS) and copy the `rediss://` URL.
+1. Supabase project **done** — project `monjbojzsetyhpveahsq` exists with migrations `001`–`004` applied and private bucket `aureon-evidence` created (see `docs/SUPABASE_SETUP.md` §0). Still supply the DB password/pooler URL and Storage S3 access keys.
+2. (Optional, preferred) Create an Upstash Redis database (TLS) and copy the `rediss://` URL. If omitted, the API automatically uses the shared PostgreSQL `rate_limit_buckets` fallback (migration `004_rate_limit_buckets`).
 3. Deploy `apps/api` as a Vercel project with the env vars in §2.2. Note its production URL.
 4. Set `PUBLIC_API_URL` to that API URL and redeploy if needed.
 5. Deploy `apps/web` as a second Vercel project with `NEXT_PUBLIC_API_URL=https://<api-url>/api` and the other env vars in §3.1.
@@ -185,7 +186,8 @@ All wallets are browser-side only; no seed phrases or keys ever reach AUREON ser
 - Without an AI provider configured, AI verification returns `INCONCLUSIVE`, which never enables settlement.
 - Real Testnet transactions require funded Testnet accounts and real wallet signatures; automated tests mock wallets/API and spend no Testnet funds.
 - Vercel Functions cap request bodies at ~4.5 MB; uploads larger than that must not be sent through the Vercel-hosted API without a direct-to-storage upload flow (not implemented).
-- The Supabase schema and evidence bucket for project `monjbojzsetyhpveahsq` are provisioned, but the API has not yet been deployed to or live-tested on Vercel (no Vercel token, DB password, S3 access keys or Upstash URL were available). Local PostgreSQL/Redis integration was tested with Docker.
+- The Supabase schema and evidence bucket for project `monjbojzsetyhpveahsq` are provisioned (migrations `001`–`004` applied), but the API has not yet been deployed to or live-tested on Vercel (no Vercel token, DB password or S3 access keys were available). Local PostgreSQL/Redis integration was tested with Docker.
+- When `REDIS_URL` is not configured, production rate limiting depends on Supabase PostgreSQL availability (`rate_limit_buckets`); DB errors fail closed rather than skipping the limiter.
 - `@creit.tech/stellar-wallets-kit` 2.8.0 bundles its modules lazily; the picker reports browser extensions that are not installed as "Not detected" with an install link.
 
 ## 8. Verified build facts (local)
@@ -206,6 +208,6 @@ To finish deploying from this repository, provide:
 
 1. **Vercel** — a Vercel account access token (`VERCEL_TOKEN`) or run `npx vercel login` interactively, plus the Vercel team/scope if not personal. Two projects will be created: a Fastify project rooted at `apps/api` and a Next.js project rooted at `apps/web`.
 2. **Supabase** — project `monjbojzsetyhpveahsq` (`https://monjbojzsetyhpveahsq.supabase.co`) already exists with migrations applied and the `aureon-evidence` bucket created. Still needed: the **database password** / transaction-pooler `DATABASE_URL` (dashboard → Connect), and **Storage S3 access key ID + secret** (dashboard → Project Settings → Storage → S3 access keys). A `SUPABASE_ACCESS_TOKEN` is optional (only for API-driven project management; no new project is needed).
-3. **Upstash Redis** — the `rediss://` connection URL (or an Upstash API key to create a database).
+3. **Upstash Redis (optional, preferred)** — the `rediss://` connection URL (or an Upstash API key to create a database). Without it, the API uses the shared PostgreSQL `rate_limit_buckets` fallback, so deployment can proceed without Upstash.
 4. **Scheduler** — either use Vercel Cron with `CRON_SECRET` (works automatically) or supply an external scheduler URL/token.
-5. Optional: AI provider API key and a dedicated `DISPUTE_RESOLVER_ADDRESSES` / `TRANSACTION_RECONCILER_ADDRESSES` operator wallet list.
+5. **OpenAI (optional AI verification)** — an OpenAI API key stored only as the Vercel backend env `AI_VERIFICATION_API_KEY`, with `AI_VERIFICATION_PROVIDER=openai` and optional `AI_VERIFICATION_MODEL` (defaults to `gpt-6-luna`, strict JSON Schema structured outputs). Also a dedicated `DISPUTE_RESOLVER_ADDRESSES` / `TRANSACTION_RECONCILER_ADDRESSES` operator wallet allowlist if needed.

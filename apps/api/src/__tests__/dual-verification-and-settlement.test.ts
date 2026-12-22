@@ -246,7 +246,8 @@ describe("Dual Verification Engine & Settlement Gate", () => {
       adapter: mockAdapter({ verdict: "MAYBE", invalid: true }),
     });
     assert.equal(malformed.job.status, "failed");
-    assert.equal(malformed.report, null);
+    assert.equal(malformed.report?.verdict, "INCONCLUSIVE");
+    assert.equal(malformed.report?.confidence, 0);
     assert.ok(malformed.job.lastError?.includes("Malformed AI verification verdict"));
 
     const throwing = await triggerAiVerification({
@@ -264,6 +265,8 @@ describe("Dual Verification Engine & Settlement Gate", () => {
     });
     assert.equal(throwing.job.status, "failed");
     assert.equal(throwing.job.lastError, "Simulated timeout");
+    assert.equal(throwing.report?.verdict, "INCONCLUSIVE");
+    assert.equal(throwing.decision.settlementStatus, "LOCKED");
   });
 
   it("enforces founder review authorization, mandatory rejection reason, and append-only immutability", async () => {

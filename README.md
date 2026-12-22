@@ -22,12 +22,12 @@ The backend **never holds or uses unrestricted private keys**. All state-changin
 | API (`apps/api`) | Vercel project (Root Directory `apps/api`, Fastify entry `src/server.ts`) |
 | PostgreSQL | Supabase (transaction pooler, TLS) |
 | Evidence files | S3-compatible storage (Supabase Storage / Cloudflare R2 / AWS S3) |
-| Rate limiting | Upstash Redis (`rediss://`) |
+| Rate limiting | Upstash Redis (`rediss://`, preferred) or Supabase PostgreSQL `rate_limit_buckets` fallback (fail closed) |
 | Deadline sweep | Vercel Cron or external scheduler → `GET /api/cron/deadlines` with `CRON_SECRET` |
 
 Docker Compose is only needed for local development. See [`docs/VERCEL_DEPLOYMENT.md`](docs/VERCEL_DEPLOYMENT.md) and [`docs/SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md).
 
-**Cloud provisioning status:** the Supabase project `monjbojzsetyhpveahsq` (region `eu-west-3`) is provisioned with migrations `001`–`003` applied and the private `aureon-evidence` Storage bucket created (see [`docs/SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md) §0). The Vercel deployments are **not yet created/live**: they require a Vercel token plus the Supabase database password/pooler URL, Storage S3 access keys and an Upstash Redis URL (see [`docs/VERCEL_DEPLOYMENT.md`](docs/VERCEL_DEPLOYMENT.md) §9).
+**Cloud provisioning status:** the Supabase project `monjbojzsetyhpveahsq` (region `eu-west-3`) is provisioned with migrations `001`–`004` applied and the private `aureon-evidence` Storage bucket created (see [`docs/SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md) §0). Rate limiting uses Upstash Redis when `REDIS_URL` is configured and otherwise falls back to the shared PostgreSQL `rate_limit_buckets` store. The Vercel deployments are **not yet created/live**: they require a Vercel token plus the Supabase database password/pooler URL and Storage S3 access keys (OpenAI and Upstash are optional; see [`docs/VERCEL_DEPLOYMENT.md`](docs/VERCEL_DEPLOYMENT.md) §9).
 
 ## Quick Start
 
@@ -47,7 +47,7 @@ cp apps/web/.env.example apps/web/.env.local
 docker compose up -d postgres redis
 npm --prefix apps/api run db:migrate
 ```
-Production requires PostgreSQL and Redis (Supabase and Upstash). PostgreSQL is optional only for explicitly local development. Redis provides distributed API rate limiting when configured.
+Production requires PostgreSQL (Supabase). PostgreSQL is optional only for explicitly local development. Upstash Redis provides distributed API rate limiting when configured; otherwise production uses the shared PostgreSQL `rate_limit_buckets` store (migration `004`).
 
 ### 4. Run Development Servers
 ```bash

@@ -197,9 +197,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     if (!data.DATABASE_URL) {
       throw new Error("DATABASE_URL is required in production.");
     }
-    if (!data.REDIS_URL) {
-      throw new Error("REDIS_URL is required in production.");
-    }
     if (!data.EVIDENCE_REQUIRE_AUTH) {
       throw new Error("EVIDENCE_REQUIRE_AUTH=true is required in production.");
     }

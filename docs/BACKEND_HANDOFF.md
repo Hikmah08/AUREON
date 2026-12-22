@@ -29,7 +29,7 @@ This document describes the completed backend handoff for an independent fronten
 - Stellar transaction submission and reconciliation metadata.
 - MCP and A2A interoperability.
 - PostgreSQL migrations.
-- Vercel Functions compatibility: `src/application.ts` builds the Fastify app, `src/server.ts` is the detected entry point; production on Vercel requires PostgreSQL (Supabase), Redis (Upstash), S3 evidence storage and `CRON_SECRET`.
+- Vercel Functions compatibility: `src/application.ts` builds the Fastify app, `src/server.ts` is the detected entry point; production on Vercel requires PostgreSQL (Supabase), S3 evidence storage and `CRON_SECRET`; Upstash Redis is preferred for rate limiting, with a shared PostgreSQL fallback when `REDIS_URL` is unset.
 
 ## Implemented APIs
 
@@ -104,7 +104,7 @@ Uploads require the authenticated wallet to be the provider assigned to the chil
 Production startup requires:
 
 - `DATABASE_URL` (e.g. Supabase transaction pooler) with TLS (`DATABASE_SSL=true`, optional `DATABASE_CA_CERT`)
-- `REDIS_URL` (e.g. Upstash `rediss://…`)
+- `REDIS_URL` (optional/preferred; e.g. Upstash `rediss://…`; when omitted, production uses PostgreSQL `rate_limit_buckets`)
 - Strong `AUTH_TOKEN_SECRET`
 - HTTPS Stellar RPC
 - Explicit CORS origins
@@ -114,14 +114,14 @@ Production startup requires:
 - `CRON_SECRET` when using the serverless scheduler endpoint `GET /api/cron/deadlines`
 - Dedicated operator wallet addresses for manual transaction reconciliation (`TRANSACTION_RECONCILER_ADDRESSES`)
 
-PostgreSQL and Redis are operational dependencies in production. Docker is only needed for local development. See `docs/VERCEL_DEPLOYMENT.md` and `docs/SUPABASE_SETUP.md`.
+PostgreSQL is an operational dependency in production. Upstash Redis is preferred for distributed rate limiting; if `REDIS_URL` is not configured, the API automatically uses the shared PostgreSQL `rate_limit_buckets` store. Docker is only needed for local development. See `docs/VERCEL_DEPLOYMENT.md` and `docs/SUPABASE_SETUP.md`.
 
 ## Known Limitations
 
 1. Contract V1 cannot cryptographically enforce backend agreement or dual-verification gates.
 2. Contract V2 is documented and prototype-tested but not implemented or deployed.
 3. PostgreSQL workflow writes are not fully transactional across every service.
-4. Redis is now supported for distributed rate limiting.
+4. Redis is supported for distributed rate limiting, with a PostgreSQL-backed fallback when `REDIS_URL` is not configured.
 5. Live cross-contract settlement and real-wallet funds require manual Testnet procedures.
 
 ## Test Commands

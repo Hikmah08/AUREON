@@ -83,9 +83,9 @@
 - **Fix:** `POST /api/disputes/:childId/raise` now prepares only the unsigned XDR and dispute metadata. The workflow dispute record and deadline events are persisted only after `/api/transactions/submit` confirms `raise_dispute` with `SUCCESS`.
 
 #### M-3: In-Memory Rate Limiting & Challenge Store Under Multi-Replica Deployments
-- **Status:** **Hardened for production / Redis support added**
-- **Fix:** `REDIS_URL` is supported by `@fastify/rate-limit` for distributed counters. Production startup requires both `DATABASE_URL` and `REDIS_URL`. Wallet challenges no longer fall back to memory when PostgreSQL is configured.
-- **Remaining limitation:** Redis must be independently secured and monitored. Single-instance local development may still use process-local rate limiting.
+- **Status:** **Hardened for production / Redis support + PostgreSQL fallback added**
+- **Fix:** `REDIS_URL` powers `@fastify/rate-limit` for distributed counters when configured, and production fails fast if a configured Redis endpoint is unreachable. If `REDIS_URL` is omitted in production, the API uses the shared PostgreSQL `rate_limit_buckets` table (migration `004`) with atomic upserts and fails closed if PostgreSQL is unavailable. Wallet challenges no longer fall back to memory when PostgreSQL is configured.
+- **Remaining limitation:** Redis/PostgreSQL infrastructure must be independently secured and monitored. Single-instance local development may still use process-local rate limiting.
 
 #### M-4: Header Injection Defense in `Content-Disposition`
 - **Status:** **Fixed in Phase 3**
