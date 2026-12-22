@@ -1,4 +1,5 @@
 import "dotenv/config";
+import type { FastifyInstance } from "fastify";
 import { buildApp, getActiveRedisClient } from "./application.js";
 import { getConfig } from "./config/env.js";
 import { closePool } from "./db/pool.js";
@@ -15,7 +16,7 @@ if (!isServerless) {
   await loadLocalSnapshotIfNeeded();
 }
 
-const fastify = await buildApp();
+const fastify: FastifyInstance = await buildApp();
 
 let sweepTimer: NodeJS.Timeout | null = null;
 if (config.DEADLINE_SWEEP_INTERVAL_MS > 0 && !isServerless) {
