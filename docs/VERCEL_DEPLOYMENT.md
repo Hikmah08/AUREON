@@ -39,6 +39,8 @@ The Fastify app was split so Vercel can detect it:
 
 No `vercel.json` is required. The API's TypeScript build (`npm --prefix apps/api run build`) is only needed for local Node runs and tests.
 
+**Dependency compatibility note:** `@fastify/swagger-ui` pulls in `@fastify/static@10.1.x`, which is CommonJS and calls `require('content-disposition')`, while `content-disposition@^3` is ESM-only (causing `ERR_REQUIRE_ESM` on Vercel). `apps/api/package.json` overrides `@fastify/static`'s `content-disposition` to the latest CommonJS release (`2.0.1`, same `create()` API) so the plugin loads reliably in Vercel's runtime. Keep this override until upstream publishes a compatible pairing.
+
 ### 2.2 Production environment variables (`apps/api` → Vercel project #2)
 
 All of these are validated at startup by `apps/api/src/config/env.ts`. Invalid production configuration fails fast.
