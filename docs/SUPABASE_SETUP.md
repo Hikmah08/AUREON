@@ -15,7 +15,7 @@ A dedicated Supabase project already exists and is configured for AUREON:
 | API URL | `https://monjbojzsetyhpveahsq.supabase.co` |
 | Database host | `db.monjbojzsetyhpveahsq.supabase.co` (PostgreSQL 17.12) |
 | Migrations | `001_initial_schema`, `002_agreements_verification_deadlines`, `003_transaction_reconciliation`, `004_rate_limit_buckets` applied; the four version rows are present in `public.schema_migrations` |
-| Tables | 32 public tables (33 including `schema_migrations`) |
+| Tables | 32 public tables total (31 application tables plus `schema_migrations`) |
 | Evidence bucket | `aureon-evidence` — private (`public = false`), 4 MiB file limit, MIME allow-list matching the API (`pdf`, `json`, `plain`, `csv`, `markdown`, `png`, `jpeg`, `webp`, `zip`) |
 
 Still required from the project owner (these values are secrets and are deliberately not retrievable by tools):
