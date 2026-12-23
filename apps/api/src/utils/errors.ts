@@ -77,6 +77,12 @@ export const CONTRACT_ERROR_MAP: Record<
     message: "This dispute has already been resolved.",
     statusCode: 409,
   },
+  16: {
+    name: "InsufficientEscrow",
+    message:
+      "This parent order does not have enough remaining escrow. Refunded orders cannot fund new child work.",
+    statusCode: 409,
+  },
 };
 
 export class AppError extends Error {

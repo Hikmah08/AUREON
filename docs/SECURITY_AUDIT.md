@@ -35,6 +35,12 @@
 - **Description:** Because `CDKCNHEUSOG7FRRNDDS2KFS7XII3CN4ESPGVUE4E2DX46NUKQMTTYKEH` is preserved unmodified, a malicious or compromised `parent.approver` can submit `accept_work(child_id)` directly on Stellar Testnet, allowing any account to call `settle_child(child_id)` without completing AUREON's mutual agreement confirmation or dual-verification checks. Similarly, `parent.owner` can call `resolve_dispute` directly, bypassing `DISPUTE_RESOLVER_ADDRESSES`.
 - **Mitigation / Fix:** Documented in [CONTRACT_V2_RECOMMENDATION.md](CONTRACT_V2_RECOMMENDATION.md). In v1, operators should use a multisig or escrow-coordinator account as `approver` and clearly label dual-verification gating as coordination-layer enforcement.
 
+#### C-2: Refunded Parent Could Drain Other Parents' Escrow
+- **Status:** **Fixed in source; the deployed Testnet contract remains vulnerable until redeployed**
+- **Risk:** After `refund_parent`, a parent stayed `Active` with a non-zero `funded_amount`. Its owner could create, accept and settle a new child, and `settle_child` paid it from the contract's pooled token balance, which belongs to other parents.
+- **Fix:** `create_child` rejects parents that have been refunded, and `settle_child` rejects any payout above the parent's own `funded - settled - refunded` balance. Both return `InsufficientEscrow` (#16). Regression tests cover both guards.
+- **Remaining action:** Deploy the fixed contract, update the configured contract ID, and stop funding orders on the old contract.
+
 ---
 
 ### High Findings
