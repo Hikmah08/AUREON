@@ -237,13 +237,13 @@ export default function AgentsPage() {
       {notice && <Notice tone="success">{notice}</Notice>}
 
       {!loading && !dbAvailable && (
-        <div className="flex items-start gap-3 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] p-4 text-xs text-amber-100">
-          <Database className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+        <div className="flex items-start gap-3 rounded-xl bg-warn-soft p-4 text-xs text-warn">
+          <Database className="mt-0.5 h-4 w-4 shrink-0 text-warn" />
           <div>
-            <p className="font-medium text-amber-100">
+            <p className="font-medium text-warn">
               PostgreSQL registry is currently offline
             </p>
-            <p className="mt-1 leading-relaxed text-amber-100/75">
+            <p className="mt-1 leading-relaxed text-warn">
               On-chain participants below are loaded live from the Stellar Soroban contract.
               Start PostgreSQL and configure <code className="font-mono">DATABASE_URL</code> to
               enable persistent agent profile registration.
@@ -303,33 +303,33 @@ export default function AgentsPage() {
                       {p.roles.map((r) => (
                         <span
                           key={r}
-                          className="rounded-md border border-indigo-500/25 bg-indigo-500/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-indigo-200"
+                          className="rounded-md bg-info-soft px-2 py-0.5 text-xs font-medium tracking-wider text-info"
                         >
                           {r}
                         </span>
                       ))}
                     </div>
                   </div>
-                  <div className="mt-4 grid grid-cols-3 gap-3 text-[11.5px]">
+                  <div className="mt-4 grid grid-cols-3 gap-3 text-xs">
                     <div>
-                      <p className="text-slate-500">Parents</p>
-                      <p className="mt-1 font-mono text-slate-200">
+                      <p className="text-ink-3">Parents</p>
+                      <p className="mt-1 font-mono text-ink">
                         {p.parent_ids.length
                           ? p.parent_ids.map((id) => `#${id}`).join(", ")
                           : "—"}
                       </p>
                     </div>
                     <div>
-                      <p className="text-slate-500">Children</p>
-                      <p className="mt-1 font-mono text-slate-200">
+                      <p className="text-ink-3">Children</p>
+                      <p className="mt-1 font-mono text-ink">
                         {p.child_ids.length
                           ? p.child_ids.map((id) => `#${id}`).join(", ")
                           : "—"}
                       </p>
                     </div>
                     <div>
-                      <p className="text-slate-500">Total settled</p>
-                      <p className="mt-1 font-mono text-emerald-300 tabular-nums">
+                      <p className="text-ink-3">Total settled</p>
+                      <p className="mt-1 text-ink tabular-nums">
                         {formatUsdcFromStroops(p.settled_amount_stroops)} USDC
                       </p>
                     </div>
@@ -366,7 +366,7 @@ export default function AgentsPage() {
       ) : tab === "registry" ? (
         <section className="panel p-6">
           {!dbAvailable ? (
-            <div className="inset p-5 text-xs text-slate-400">
+            <div className="inset p-5 text-xs text-ink-2">
               The persistent agent registry is unavailable because PostgreSQL is not
               reachable. On-chain participant discovery remains live.
             </div>
@@ -386,14 +386,14 @@ export default function AgentsPage() {
               {registered.map((agent) => (
                 <div key={agent.id} className="inset p-5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-slate-100">{agent.name}</span>
+                    <span className="text-sm font-semibold text-ink">{agent.name}</span>
                     <StatusBadge status={agent.status} />
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <AddressChip address={agent.wallet_address} />
                     <span className="chip">{agent.role}</span>
                   </div>
-                  <p className="mt-2.5 text-xs leading-relaxed text-slate-400">
+                  <p className="mt-2.5 text-xs leading-relaxed text-ink-2">
                     {agent.description || "No description provided."}
                   </p>
                   {agent.capabilities.length > 0 && (
@@ -406,12 +406,12 @@ export default function AgentsPage() {
                     </div>
                   )}
                   {agent.endpoint_url && (
-                    <p className="mt-2 font-mono text-[10.5px] break-all text-slate-500">
+                    <p className="mt-2 font-mono text-xs break-all text-ink-3">
                       {agent.endpoint_url}
                     </p>
                   )}
                   {address && agent.created_by === address ? (
-                    <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-800 pt-3">
+                    <div className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
                       {(["active", "paused", "retired"] as const)
                         .filter((s) => s !== agent.status)
                         .map((status) => (
@@ -427,7 +427,7 @@ export default function AgentsPage() {
                         ))}
                     </div>
                   ) : (
-                    <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-800 pt-3 text-[11px] text-slate-500">
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-line pt-3 text-xs text-ink-3">
                       <span>Status changes are restricted to the registering wallet.</span>
                       {agent.created_by ? <AddressChip address={agent.created_by} /> : null}
                     </div>
@@ -439,11 +439,11 @@ export default function AgentsPage() {
         </section>
       ) : (
         <section className="panel p-6">
-          <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-            <ShieldCheck className="h-4 w-4 text-indigo-300" />
+          <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+            <ShieldCheck className="h-4 w-4 text-ink" />
             Wallet activity lookup
           </h2>
-          <p className="mt-1.5 text-xs text-slate-500">
+          <p className="mt-1.5 text-xs text-ink-3">
             Query every parent and child obligation associated with a Stellar address using live
             on-chain state.
           </p>
@@ -472,7 +472,7 @@ export default function AgentsPage() {
           </form>
 
           {activityError && (
-            <div role="alert" className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+            <div role="alert" className="mt-3 rounded-lg bg-bad-soft p-3 text-xs text-bad">
               {activityError}
             </div>
           )}
@@ -480,17 +480,17 @@ export default function AgentsPage() {
           {activity && (
             <div className="mt-5 space-y-4">
               <div className="inset flex flex-wrap items-center justify-between gap-2 p-3.5 text-xs">
-                <span className="text-slate-500">Address</span>
+                <span className="text-ink-3">Address</span>
                 <AddressChip address={activity.address} />
               </div>
               <div className="grid gap-4 md:grid-cols-3">
                 <div className="inset p-4">
-                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                  <p className="text-xs font-semibold text-ink-3">
                     Owned parents ({activity.ownedParents.length})
                   </p>
                   <div className="mt-2 space-y-1.5 text-xs">
                     {activity.ownedParents.length === 0 && (
-                      <p className="text-slate-500">None</p>
+                      <p className="text-ink-3">None</p>
                     )}
                     {activity.ownedParents.map((p) => (
                       <Link key={p.id} href={`/orders/${p.id}`} className="link block font-mono">
@@ -500,12 +500,12 @@ export default function AgentsPage() {
                   </div>
                 </div>
                 <div className="inset p-4">
-                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                  <p className="text-xs font-semibold text-ink-3">
                     Approved parents ({activity.approvedParents.length})
                   </p>
                   <div className="mt-2 space-y-1.5 text-xs">
                     {activity.approvedParents.length === 0 && (
-                      <p className="text-slate-500">None</p>
+                      <p className="text-ink-3">None</p>
                     )}
                     {activity.approvedParents.map((p) => (
                       <Link key={p.id} href={`/orders/${p.id}`} className="link block font-mono">
@@ -515,12 +515,12 @@ export default function AgentsPage() {
                   </div>
                 </div>
                 <div className="inset p-4">
-                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                  <p className="text-xs font-semibold text-ink-3">
                     Assigned children ({activity.assignedChildren.length})
                   </p>
                   <div className="mt-2 space-y-1.5 text-xs">
                     {activity.assignedChildren.length === 0 && (
-                      <p className="text-slate-500">None</p>
+                      <p className="text-ink-3">None</p>
                     )}
                     {activity.assignedChildren.map((c) => (
                       <Link
@@ -628,7 +628,7 @@ export default function AgentsPage() {
             />
           </div>
           {formError && (
-            <div role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+            <div role="alert" className="rounded-lg bg-bad-soft p-3 text-xs text-bad">
               {formError}
             </div>
           )}

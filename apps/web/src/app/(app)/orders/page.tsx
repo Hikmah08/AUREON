@@ -177,20 +177,20 @@ export default function OrdersPage() {
       {parents.length > 0 && (
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="inset flex items-center justify-between px-4 py-3 text-xs">
-            <span className="text-slate-500">Total budget</span>
-            <span className="font-mono text-slate-100 tabular-nums">
+            <span className="text-ink-3">Total budget</span>
+            <span className="text-ink tabular-nums">
               {totals.budget.toFixed(2)} USDC
             </span>
           </div>
           <div className="inset flex items-center justify-between px-4 py-3 text-xs">
-            <span className="text-slate-500">Funded escrow</span>
-            <span className="font-mono text-indigo-300 tabular-nums">
+            <span className="text-ink-3">Funded escrow</span>
+            <span className="text-ink tabular-nums">
               {totals.funded.toFixed(2)} USDC
             </span>
           </div>
           <div className="inset flex items-center justify-between px-4 py-3 text-xs">
-            <span className="text-slate-500">Settled to providers</span>
-            <span className="font-mono text-emerald-300 tabular-nums">
+            <span className="text-ink-3">Settled to providers</span>
+            <span className="text-ink tabular-nums">
               {totals.settled.toFixed(2)} USDC
             </span>
           </div>
@@ -213,7 +213,7 @@ export default function OrdersPage() {
           ))}
         </div>
         <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" />
           <input
             type="search"
             value={search}
@@ -227,7 +227,7 @@ export default function OrdersPage() {
 
       {error && <ErrorBanner message={error} onRetry={reload} />}
       {notice && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.08] p-4 text-xs text-emerald-200">
+        <div className="rounded-xl bg-ok-soft p-4 text-xs text-ok">
           {notice}
         </div>
       )}
@@ -271,7 +271,7 @@ export default function OrdersPage() {
               <tbody>
                 {paged.map((p) => (
                   <tr key={p.id}>
-                    <td className="font-mono font-semibold text-slate-100">#{p.id}</td>
+                    <td className="font-semibold text-ink">#{p.id}</td>
                     <td>
                       <StatusBadge status={p.status} />
                     </td>
@@ -281,22 +281,22 @@ export default function OrdersPage() {
                     <td>
                       <AddressChip address={p.approver} />
                     </td>
-                    <td className="text-right font-mono text-slate-200 tabular-nums">
+                    <td className="text-right text-ink tabular-nums">
                       {p.total_budget_usdc}
                     </td>
-                    <td className="text-right font-mono text-indigo-300 tabular-nums">
+                    <td className="text-right text-ink tabular-nums">
                       {p.funded_amount_usdc}
                     </td>
-                    <td className="text-right font-mono text-emerald-300 tabular-nums">
+                    <td className="text-right text-ink tabular-nums">
                       {p.settled_amount_usdc}
                     </td>
-                    <td className="text-right font-mono text-slate-300 tabular-nums">
+                    <td className="text-right text-ink-2 tabular-nums">
                       {p.refunded_amount_usdc}
                     </td>
                     <td className="text-right">
                       <Link
                         href={`/orders/${p.id}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 transition hover:border-indigo-400/50 hover:text-indigo-200"
+                        className="inline-flex items-center gap-1 rounded-lg border border-line-strong px-3 py-1.5 text-xs text-ink transition hover:border-info-line hover:text-info"
                       >
                         Inspect <ArrowRight className="h-3 w-3" />
                       </Link>
@@ -308,7 +308,7 @@ export default function OrdersPage() {
           </div>
 
           {totalPages > 1 && (
-            <div className="flex items-center justify-between text-xs text-slate-500">
+            <div className="flex items-center justify-between text-xs text-ink-3">
               <span>
                 Page {page} of {totalPages} · {filtered.length} orders
               </span>
@@ -341,9 +341,9 @@ export default function OrdersPage() {
         title="Create parent commercial obligation"
       >
         <form onSubmit={handleCreateSubmit} className="space-y-4">
-          <div className="inset p-3 text-xs text-slate-400">
+          <div className="inset p-3 text-xs text-ink-2">
             Owner wallet:{" "}
-            <span className="font-mono text-slate-200">
+            <span className="font-mono text-ink">
               {address || "Not connected — you will be prompted to connect Freighter"}
             </span>
           </div>
@@ -388,7 +388,7 @@ export default function OrdersPage() {
           </div>
 
           {formError && (
-            <div role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+            <div role="alert" className="rounded-lg bg-bad-soft p-3 text-xs text-bad">
               {formError}
             </div>
           )}

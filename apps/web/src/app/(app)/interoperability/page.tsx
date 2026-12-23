@@ -179,24 +179,24 @@ export default function InteroperabilityPage() {
         <>
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="inset flex items-center gap-3 px-4 py-3.5 text-xs">
-              <Cpu className="h-4 w-4 text-indigo-300" />
+              <Cpu className="h-4 w-4 text-info" />
               <div>
-                <p className="text-slate-500">MCP tools</p>
-                <p className="font-mono text-base font-semibold text-slate-100">{tools.length}</p>
+                <p className="text-ink-3">MCP tools</p>
+                <p className="text-base font-semibold text-ink">{tools.length}</p>
               </div>
             </div>
             <div className="inset flex items-center gap-3 px-4 py-3.5 text-xs">
-              <Network className="h-4 w-4 text-indigo-300" />
+              <Network className="h-4 w-4 text-info" />
               <div>
-                <p className="text-slate-500">A2A tasks discovered</p>
-                <p className="font-mono text-base font-semibold text-slate-100">{tasks.length}</p>
+                <p className="text-ink-3">A2A tasks discovered</p>
+                <p className="text-base font-semibold text-ink">{tasks.length}</p>
               </div>
             </div>
             <div className="inset flex items-center gap-3 px-4 py-3.5 text-xs">
-              <ServerCog className="h-4 w-4 text-indigo-300" />
+              <ServerCog className="h-4 w-4 text-info" />
               <div>
-                <p className="text-slate-500">Agent card</p>
-                <p className="font-mono text-base font-semibold text-slate-100">
+                <p className="text-ink-3">Agent card</p>
+                <p className="text-base font-semibold text-ink">
                   {a2aCard ? "Published" : "Unavailable"}
                 </p>
               </div>
@@ -206,12 +206,12 @@ export default function InteroperabilityPage() {
           <div className="grid gap-6 xl:grid-cols-2">
             {/* MCP tools */}
             <section className="panel p-6">
-              <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-                <Cpu className="h-4 w-4 text-indigo-300" />
+              <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+                <Cpu className="h-4 w-4 text-ink" />
                 MCP Tools ({tools.length})
               </h2>
-              <p className="mt-1.5 text-xs text-slate-500">
-                JSON-RPC 2.0 endpoint at <code className="font-mono text-slate-300">POST /api/mcp</code>
+              <p className="mt-1.5 text-xs text-ink-3">
+                JSON-RPC 2.0 endpoint at <code className="font-mono text-ink-2">POST /api/mcp</code>
               </p>
               <div className="mt-4 space-y-2">
                 {tools.length === 0 ? (
@@ -227,19 +227,19 @@ export default function InteroperabilityPage() {
                       onClick={() => selectTool(tool.name)}
                       className={`w-full rounded-xl border p-4 text-left transition ${
                         selectedTool === tool.name
-                          ? "border-indigo-400/40 bg-indigo-500/[0.07]"
-                          : "border-slate-800 bg-[#060911]/60 hover:border-slate-700"
+                          ? "border-info-line bg-info-soft"
+                          : "border-line bg-inset hover:border-line-strong"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-semibold text-indigo-200">
+                        <span className="text-xs font-semibold text-info">
                           {tool.name}
                         </span>
                         <StatusBadge
                           status={tool.requiresWalletSignature ? "WALLET SIGN" : "READ-ONLY"}
                         />
                       </div>
-                      <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+                      <p className="mt-1.5 text-xs leading-relaxed text-ink-2">
                         {tool.description}
                       </p>
                     </button>
@@ -250,11 +250,11 @@ export default function InteroperabilityPage() {
 
             {/* Tool runner */}
             <section className="panel flex flex-col p-6">
-              <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-                <Terminal className="h-4 w-4 text-indigo-300" />
+              <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+                <Terminal className="h-4 w-4 text-ink" />
                 Interactive JSON-RPC console
               </h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+              <p className="mt-1.5 text-xs leading-relaxed text-ink-3">
                 Calls are executed against the local API. Write tools only return unsigned XDR —
                 nothing can be signed or submitted from this console.
               </p>
@@ -294,11 +294,11 @@ export default function InteroperabilityPage() {
                     </div>
                     {activeTool.inputSchema &&
                       Object.keys(activeTool.inputSchema).length > 0 && (
-                        <details className="inset p-3 text-[11px] text-slate-400">
-                          <summary className="cursor-pointer text-slate-300">
+                        <details className="inset p-3 text-xs text-ink-2">
+                          <summary className="cursor-pointer text-ink-2">
                             Input schema
                           </summary>
-                          <pre className="mt-2 overflow-auto font-mono text-[10.5px]">
+                          <pre className="mt-2 overflow-auto font-mono text-xs">
                             {JSON.stringify(activeTool.inputSchema, null, 2)}
                           </pre>
                         </details>
@@ -314,14 +314,14 @@ export default function InteroperabilityPage() {
                   </div>
 
                   {toolError && (
-                    <div role="alert" className="mt-4 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+                    <div role="alert" className="mt-4 rounded-lg bg-bad-soft p-3 text-xs text-bad">
                       {toolError}
                     </div>
                   )}
 
                   {lastRequest && (
                     <div className="mt-4">
-                      <p className="mb-2 flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                      <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-ink-3">
                         <Braces className="h-3 w-3" /> Request
                       </p>
                       <CodeBlock>{lastRequest}</CodeBlock>
@@ -330,7 +330,7 @@ export default function InteroperabilityPage() {
 
                   {toolOutput && (
                     <div className="mt-4">
-                      <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-emerald-300/80">
+                      <p className="mb-2 text-xs font-semibold text-ok">
                         Live response
                       </p>
                       <CodeBlock tone="positive">{toolOutput}</CodeBlock>
@@ -338,7 +338,7 @@ export default function InteroperabilityPage() {
                   )}
                 </>
               ) : (
-                <p className="mt-4 text-xs text-slate-500">Select a tool to begin.</p>
+                <p className="mt-4 text-xs text-ink-3">Select a tool to begin.</p>
               )}
             </section>
           </div>
@@ -346,29 +346,29 @@ export default function InteroperabilityPage() {
           {/* A2A */}
           <div className="grid gap-6 xl:grid-cols-2">
             <section className="panel p-6">
-              <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-                <Bot className="h-4 w-4 text-indigo-300" />
+              <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+                <Bot className="h-4 w-4 text-ink" />
                 A2A Agent Card
               </h2>
-              <p className="mt-1.5 text-xs text-slate-500">
+              <p className="mt-1.5 text-xs text-ink-3">
                 Published at{" "}
-                <code className="font-mono text-slate-300">/.well-known/agent.json</code>
+                <code className="font-mono text-ink-2">/.well-known/agent.json</code>
               </p>
               {a2aCard ? (
                 <div className="mt-4">
                   <CodeBlock>{JSON.stringify(a2aCard, null, 2)}</CodeBlock>
                 </div>
               ) : (
-                <p className="mt-4 text-xs text-slate-500">Agent card unavailable.</p>
+                <p className="mt-4 text-xs text-ink-3">Agent card unavailable.</p>
               )}
             </section>
 
             <section className="panel p-6">
-              <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-                <Network className="h-4 w-4 text-indigo-300" />
+              <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+                <Network className="h-4 w-4 text-ink" />
                 Discovered tasks ({tasks.length})
               </h2>
-              <p className="mt-1.5 text-xs text-slate-500">
+              <p className="mt-1.5 text-xs text-ink-3">
                 Delegated child orders exposed in A2A task format.
               </p>
               {tasks.length === 0 ? (
@@ -383,19 +383,19 @@ export default function InteroperabilityPage() {
                   {tasks.map((task) => (
                     <div key={task.id} className="inset p-3.5 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono text-slate-100">{task.id}</span>
+                        <span className="font-mono text-ink">{task.id}</span>
                         <StatusBadge status={task.status.onchainStatus} />
                       </div>
-                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-2">
                         <span className="font-mono">{task.parentId}</span>
-                        <span className="font-mono text-emerald-300">
+                        <span className="font-mono text-ok">
                           {task.budgetUsdc} USDC
                         </span>
                       </div>
-                      <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                      <div className="mt-2 flex items-center justify-between gap-2 text-xs text-ink-3">
                         <span>
                           Provider{" "}
-                          <span className="font-mono text-slate-300">
+                          <span className="font-mono text-ink-2">
                             {shortAddress(task.provider)}
                           </span>
                         </span>
@@ -413,7 +413,7 @@ export default function InteroperabilityPage() {
           </div>
 
           <section className="panel p-6">
-            <h2 className="text-[15px] font-semibold tracking-tight text-slate-100">
+            <h2 className="text-sm font-semibold tracking-tight text-ink">
               How agents interact with AUREON
             </h2>
             <div className="mt-4 grid gap-4 md:grid-cols-3">
@@ -432,8 +432,8 @@ export default function InteroperabilityPage() {
                 },
               ].map((step) => (
                 <div key={step.title} className="inset p-4">
-                  <p className="text-[13px] font-semibold text-slate-100">{step.title}</p>
-                  <p className="mt-1.5 text-[11.5px] leading-relaxed text-slate-400">{step.body}</p>
+                  <p className="text-[13px] font-semibold text-ink">{step.title}</p>
+                  <p className="mt-1.5 text-xs leading-relaxed text-ink-2">{step.body}</p>
                 </div>
               ))}
             </div>

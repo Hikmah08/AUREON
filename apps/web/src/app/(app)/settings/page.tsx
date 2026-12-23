@@ -260,53 +260,53 @@ export default function SettingsPage() {
       <div className="grid gap-6 xl:grid-cols-2">
         {/* Wallet */}
         <section className="panel p-6">
-          <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-            <Wallet className="h-4 w-4 text-indigo-300" />
+          <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+            <Wallet className="h-4 w-4 text-ink" />
             Stellar wallet connection
           </h2>
 
           <div className="mt-4 space-y-2 text-xs">
             <div className="inset flex flex-wrap items-center justify-between gap-2 p-3.5">
-              <span className="text-slate-500">Active wallet</span>
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-200">
+              <span className="text-ink-3">Active wallet</span>
+              <span className="inline-flex items-center gap-1.5 font-medium text-ink">
                 {address ? (
                   <>
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> {walletName ?? "Stellar wallet"}
+                    <CheckCircle2 className="h-3.5 w-3.5 text-ok" /> {walletName ?? "Stellar wallet"}
                   </>
                 ) : (
                   <>
-                    <XCircle className="h-3.5 w-3.5 text-amber-400" /> Not connected
+                    <XCircle className="h-3.5 w-3.5 text-warn" /> Not connected
                   </>
                 )}
               </span>
             </div>
 
             <div className="inset flex flex-wrap items-center justify-between gap-2 p-3.5">
-              <span className="text-slate-500">Connected address</span>
+              <span className="text-ink-3">Connected address</span>
               {address ? (
                 <AddressChip address={address} />
               ) : (
-                <span className="text-slate-500">Disconnected</span>
+                <span className="text-ink-3">Disconnected</span>
               )}
             </div>
 
             {address && (
               <>
                 <div className="inset flex flex-wrap items-center justify-between gap-2 p-3.5">
-                  <span className="text-slate-500">Wallet network</span>
+                  <span className="text-ink-3">Wallet network</span>
                   <span
                     className={`font-mono ${
-                      networkMismatch ? "text-amber-300" : "text-emerald-300"
+                      networkMismatch ? "text-warn" : "text-ok"
                     }`}
                   >
                     {network || "Unknown"}
                   </span>
                 </div>
                 <div className="inset flex flex-wrap items-center justify-between gap-2 p-3.5">
-                  <span className="text-slate-500">
+                  <span className="text-ink-3">
                     {EXPECTED_NETWORK === "MAINNET" ? "Mainnet" : "Testnet"} USDC balance
                   </span>
-                  <span className="font-mono text-emerald-300">
+                  <span className="font-mono text-ok">
                     {usdcBalance || "Loading…"}
                   </span>
                 </div>
@@ -343,11 +343,11 @@ export default function SettingsPage() {
           </div>
 
           <div className="mt-5">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+            <div className="text-xs font-medium tracking-wider text-ink-3">
               Supported Stellar wallets
             </div>
             {walletListError && (
-              <p className="mt-2 text-[11px] text-amber-300">{walletListError}</p>
+              <p className="mt-2 text-xs text-warn">{walletListError}</p>
             )}
             <ul className="mt-2 space-y-1.5">
               {(walletOptions ?? []).map((option) => {
@@ -356,20 +356,20 @@ export default function SettingsPage() {
                 return (
                   <li
                     key={option.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-inset px-3 py-2 text-xs"
                   >
                     <span className="flex items-center gap-2">
-                      <span className="font-medium text-slate-200">{option.name}</span>
+                      <span className="font-medium text-ink">{option.name}</span>
                       {isActive ? (
-                        <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                        <span className="rounded-full bg-ok-soft px-2 py-0.5 text-xs font-medium text-ok">
                           Active
                         </span>
                       ) : option.isAvailable ? (
-                        <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] font-medium text-slate-400">
+                        <span className="rounded-full border border-line-strong px-2 py-0.5 text-xs font-medium text-ink-2">
                           {option.kind === "web" ? "Web wallet" : "Detected"}
                         </span>
                       ) : (
-                        <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-300">
+                        <span className="rounded-full bg-warn-soft px-2 py-0.5 text-xs font-medium text-warn">
                           Not detected
                         </span>
                       )}
@@ -379,7 +379,7 @@ export default function SettingsPage() {
                         href={option.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] text-slate-400 transition hover:text-slate-200"
+                        className="inline-flex items-center gap-1 text-xs text-ink-2 transition hover:text-ink"
                       >
                         Install <ExternalLink className="h-3 w-3" />
                       </a>
@@ -391,7 +391,7 @@ export default function SettingsPage() {
                           isActive ? `${option.name} (connected)` : `Connect with ${option.name}`
                         }
                         onClick={() => void handleWalletSelect(option.id)}
-                        className="rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:border-indigo-500/40 hover:text-white disabled:opacity-50"
+                        className="rounded-lg border border-line-strong px-2.5 py-1 text-xs font-medium text-ink transition hover:border-info-line hover:text-ink disabled:opacity-50"
                       >
                         {walletPendingId === option.id && connecting
                           ? "Connecting…"
@@ -406,15 +406,15 @@ export default function SettingsPage() {
                 );
               })}
               {walletOptions === null && (
-                <li className="rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2 text-[11px] text-slate-500">
+                <li className="rounded-lg border border-line bg-inset px-3 py-2 text-xs text-ink-3">
                   Detecting available wallets…
                 </li>
               )}
             </ul>
           </div>
 
-          <p className="mt-4 flex items-start gap-2 text-[11px] leading-relaxed text-slate-500">
-            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+          <p className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-3">
+            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ok" />
             AUREON never stores or requests seed phrases, secret keys, or custodial signing
             authority. Transactions are signed inside {walletName ?? "your wallet"}.
           </p>
@@ -422,14 +422,14 @@ export default function SettingsPage() {
 
         {/* Session */}
         <section className="panel p-6">
-          <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-            <KeyRound className="h-4 w-4 text-indigo-300" />
+          <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+            <KeyRound className="h-4 w-4 text-ink" />
             Authentication session
           </h2>
 
           <div className="mt-4 space-y-2 text-xs">
             <div className="inset flex flex-wrap items-center justify-between gap-2 p-3.5">
-              <span className="text-slate-500">Session state</span>
+              <span className="text-ink-3">Session state</span>
               <StatusBadge
                 status={
                   sessionState === "authenticated"
@@ -441,15 +441,15 @@ export default function SettingsPage() {
               />
             </div>
             <div className="inset flex flex-wrap items-center justify-between gap-2 p-3.5">
-              <span className="text-slate-500">Bearer token</span>
-              <span className="font-mono text-slate-200">
+              <span className="text-ink-3">Bearer token</span>
+              <span className="font-mono text-ink">
                 {authToken ? "Present (HMAC session)" : "None"}
               </span>
             </div>
             {sessionExpiresAt && (
               <div className="inset flex flex-wrap items-center justify-between gap-2 p-3.5">
-                <span className="text-slate-500">Local expiry</span>
-                <span className="font-mono text-slate-300">
+                <span className="text-ink-3">Local expiry</span>
+                <span className="font-mono text-ink-2">
                   {new Date(sessionExpiresAt).toLocaleString()}
                 </span>
               </div>
@@ -457,16 +457,16 @@ export default function SettingsPage() {
             {session && (
               <>
                 <div className="inset flex flex-wrap items-center justify-between gap-2 p-3.5">
-                  <span className="text-slate-500">Verified wallet</span>
+                  <span className="text-ink-3">Verified wallet</span>
                   <AddressChip address={session.walletAddress} />
                 </div>
                 <div className="inset flex flex-wrap items-center justify-between gap-2 p-3.5">
-                  <span className="text-slate-500">Session network</span>
-                  <span className="font-mono text-slate-300">{session.network}</span>
+                  <span className="text-ink-3">Session network</span>
+                  <span className="font-mono text-ink-2">{session.network}</span>
                 </div>
                 <div className="inset flex flex-wrap items-center justify-between gap-2 p-3.5">
-                  <span className="text-slate-500">Expires at</span>
-                  <span className="font-mono text-slate-300">
+                  <span className="text-ink-3">Expires at</span>
+                  <span className="font-mono text-ink-2">
                     {new Date(session.expiresAt).toLocaleString()}
                   </span>
                 </div>
@@ -487,13 +487,13 @@ export default function SettingsPage() {
               </Button>
             )}
             {!address && (
-              <p className="text-[11.5px] text-slate-500">
+              <p className="text-xs text-ink-3">
                 Connect a wallet to establish an authenticated API session.
               </p>
             )}
           </div>
 
-          <p className="mt-4 text-[11px] leading-relaxed text-slate-500">
+          <p className="mt-4 text-xs leading-relaxed text-ink-3">
             Wallet authentication proves ownership of a Stellar address by signing a one-time
             challenge message. The resulting bearer token authorizes protected workflow routes
             until it expires.
@@ -503,13 +503,13 @@ export default function SettingsPage() {
 
       {/* Infrastructure */}
       <section className="panel p-6">
-        <h2 className="mb-4 flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-          <Activity className="h-4 w-4 text-indigo-300" />
+        <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+          <Activity className="h-4 w-4 text-ink" />
           Network &amp; infrastructure health
         </h2>
         <div className="grid gap-2 text-xs md:grid-cols-2">
           <div className="inset flex flex-wrap items-center justify-between gap-2 p-3.5">
-            <span className="text-slate-500">AUREON API</span>
+            <span className="text-ink-3">AUREON API</span>
             <StatusBadge
               status={
                 loading ? "PENDING" : apiHealth ? (apiHealth.status === "ok" ? "SUCCESS" : "WARNING") : "FAILED"
@@ -517,35 +517,35 @@ export default function SettingsPage() {
             />
           </div>
           <div className="inset flex flex-wrap items-center justify-between gap-2 p-3.5">
-            <span className="text-slate-500">Stellar {EXPECTED_NETWORK} RPC</span>
+            <span className="text-ink-3">Stellar {EXPECTED_NETWORK} RPC</span>
             {rpcHealth ? (
-              <span className="font-mono text-emerald-300">
+              <span className="font-mono text-ok">
                 Ledger #{rpcHealth.rpc?.latestLedger?.toLocaleString?.() ?? "—"} ·{" "}
                 {rpcHealth.latencyMs}ms
               </span>
             ) : (
-              <span className="text-slate-500">{loading ? "Checking…" : "Unavailable"}</span>
+              <span className="text-ink-3">{loading ? "Checking…" : "Unavailable"}</span>
             )}
           </div>
           <div className="inset flex flex-wrap items-center justify-between gap-2 p-3.5">
-            <span className="flex items-center gap-1.5 text-slate-500">
+            <span className="flex items-center gap-1.5 text-ink-3">
               <Database className="h-3.5 w-3.5" /> PostgreSQL indexer
             </span>
             <span className="flex items-center gap-2">
               <StatusBadge status={apiHealthChecked ? dbTone : "PENDING"} />
               {apiHealth?.database.latencyMs !== undefined && (
-                <span className="font-mono text-[11px] text-slate-400">
+                <span className="font-mono text-xs text-ink-2">
                   {apiHealth.database.latencyMs}ms
                 </span>
               )}
             </span>
           </div>
           <div className="inset flex flex-wrap items-center justify-between gap-2 p-3.5">
-            <span className="text-slate-500">Health endpoint</span>
-            <span className="font-mono text-[11px] text-slate-300">{healthLabel}</span>
+            <span className="text-ink-3">Health endpoint</span>
+            <span className="font-mono text-xs text-ink-2">{healthLabel}</span>
           </div>
           {apiHealth?.database.configured && !apiHealth.database.connected && (
-            <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] p-3.5 text-[11.5px] text-amber-100 md:col-span-2">
+            <div className="rounded-xl bg-warn-soft p-3.5 text-xs text-warn md:col-span-2">
               PostgreSQL is configured but unreachable. Workflow persistence fails closed — the
               API will return 503 rather than silently falling back to memory.
               {apiHealth.database.error ? ` (${apiHealth.database.error})` : ""}
@@ -553,11 +553,11 @@ export default function SettingsPage() {
           )}
 
           <div className="inset flex flex-wrap items-center justify-between gap-2 p-3.5 md:col-span-2">
-            <span className="text-slate-500">Soroban Contract ID</span>
+            <span className="text-ink-3">Soroban Contract ID</span>
             <AddressChip address={contract?.contractId || CONTRACT_ID} type="contract" />
           </div>
           <div className="inset flex flex-wrap items-center justify-between gap-2 p-3.5 md:col-span-2">
-            <span className="text-slate-500">USDC asset contract</span>
+            <span className="text-ink-3">USDC asset contract</span>
             <AddressChip address={contract?.usdcContractId || USDC_CONTRACT_ID} type="contract" />
           </div>
         </div>
@@ -566,21 +566,21 @@ export default function SettingsPage() {
       {/* Reputation & contract */}
       <div className="grid gap-6 xl:grid-cols-2">
         <section className="panel p-6">
-          <h2 className="text-[15px] font-semibold tracking-tight text-slate-100">
+          <h2 className="text-sm font-semibold tracking-tight text-ink">
             Wallet reputation facts
           </h2>
           {!address ? (
-            <p className="mt-2 text-xs text-slate-500">
+            <p className="mt-2 text-xs text-ink-3">
               Connect a wallet to inspect its factual, evidence-based performance history.
             </p>
           ) : !reputation ? (
-            <p className="mt-2 text-xs text-slate-500">
+            <p className="mt-2 text-xs text-ink-3">
               No reputation profile available for this wallet yet.
             </p>
           ) : (
             <div className="mt-4 space-y-4 text-xs">
               <div className="inset p-3.5">
-                <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                <p className="text-xs font-semibold text-ink-3">
                   On-chain summary
                 </p>
                 <div className="mt-2 space-y-1">
@@ -592,7 +592,7 @@ export default function SettingsPage() {
                 </div>
               </div>
               <div className="inset p-3.5">
-                <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                <p className="text-xs font-semibold text-ink-3">
                   Workflow facts
                 </p>
                 <div className="mt-2 space-y-1">
@@ -603,13 +603,13 @@ export default function SettingsPage() {
                   ))}
                 </div>
               </div>
-              <p className="text-[11px] leading-relaxed text-slate-500">{reputation.notice}</p>
+              <p className="text-xs leading-relaxed text-ink-3">{reputation.notice}</p>
             </div>
           )}
         </section>
 
         <section className="panel p-6">
-          <h2 className="text-[15px] font-semibold tracking-tight text-slate-100">
+          <h2 className="text-sm font-semibold tracking-tight text-ink">
             Deployed contract metadata
           </h2>
           {contract ? (
@@ -619,10 +619,10 @@ export default function SettingsPage() {
                 {contract.network}
               </KeyValue>
               <KeyValue label="Passphrase">
-                <span className="font-mono text-[11px]">{contract.networkPassphrase}</span>
+                <span className="font-mono text-xs">{contract.networkPassphrase}</span>
               </KeyValue>
               <KeyValue label="RPC">
-                <span className="font-mono text-[10.5px] break-all">{contract.rpcUrl}</span>
+                <span className="font-mono text-xs break-all">{contract.rpcUrl}</span>
               </KeyValue>
               <KeyValue label="Methods exposed" mono>
                 {Array.isArray(contract.methods) ? contract.methods.length : 0}
@@ -644,9 +644,9 @@ export default function SettingsPage() {
               </a>
             </div>
           ) : (
-            <p className="mt-2 text-xs text-slate-500">
+            <p className="mt-2 text-xs text-ink-3">
               Contract metadata endpoint is unavailable. Configured contract{" "}
-              <span className="font-mono text-slate-300">{shortAddress(CONTRACT_ID)}</span>.
+              <span className="font-mono text-ink-2">{shortAddress(CONTRACT_ID)}</span>.
             </p>
           )}
         </section>

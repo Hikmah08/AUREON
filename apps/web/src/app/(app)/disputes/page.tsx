@@ -238,34 +238,34 @@ export default function DisputesPage() {
       {/* Summary */}
       <div className="grid gap-3 sm:grid-cols-4">
         <div className="inset px-4 py-3 text-xs">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+          <p className="text-xs font-semibold text-ink-3">
             On-chain disputes
           </p>
-          <p className="mt-1 font-mono text-xl font-semibold text-slate-100 tabular-nums">
+          <p className="mt-1 text-xl font-semibold text-ink tabular-nums">
             {disputes.length}
           </p>
         </div>
         <div className="inset px-4 py-3 text-xs">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+          <p className="text-xs font-semibold text-ink-3">
             Open workflow escalations
           </p>
-          <p className="mt-1 font-mono text-xl font-semibold text-amber-300 tabular-nums">
+          <p className="mt-1 text-xl font-semibold text-warn tabular-nums">
             {openEnhanced.length}
           </p>
         </div>
         <div className="inset px-4 py-3 text-xs">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+          <p className="text-xs font-semibold text-ink-3">
             Resolved
           </p>
-          <p className="mt-1 font-mono text-xl font-semibold text-emerald-300 tabular-nums">
+          <p className="mt-1 text-xl font-semibold text-ink tabular-nums">
             {resolvedEnhanced.length}
           </p>
         </div>
         <div className="inset px-4 py-3 text-xs">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+          <p className="text-xs font-semibold text-ink-3">
             Awaiting provider action
           </p>
-          <p className="mt-1 font-mono text-xl font-semibold text-slate-100 tabular-nums">
+          <p className="mt-1 text-xl font-semibold text-ink tabular-nums">
             {disputes.filter((d) => d.status === "Rejected").length}
           </p>
         </div>
@@ -290,18 +290,18 @@ export default function DisputesPage() {
                 <article
                   key={child.id}
                   className={`panel p-5 transition ${
-                    isSelected ? "border-indigo-400/40" : ""
+                    isSelected ? "border-info-line" : ""
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <Scale className="h-4 w-4 text-amber-300" />
-                      <span className="font-mono text-base font-semibold text-slate-100">
+                      <Scale className="h-4 w-4 text-warn" />
+                      <span className="text-base font-semibold text-ink">
                         Child #{child.id}
                       </span>
                       <Link
                         href={`/orders/${child.parent_id}`}
-                        className="link font-mono text-[11px]"
+                        className="link text-xs"
                       >
                         Parent #{child.parent_id}
                       </Link>
@@ -309,39 +309,39 @@ export default function DisputesPage() {
                     </div>
                     <div className="flex items-center gap-3">
                       <AddressChip address={child.provider} label="Provider" />
-                      <span className="font-mono text-sm font-semibold text-slate-100 tabular-nums">
+                      <span className="text-sm font-semibold text-ink tabular-nums">
                         {child.budget_usdc} USDC
                       </span>
                     </div>
                   </div>
 
                   <div className="mt-4 grid gap-3 md:grid-cols-2">
-                    <div className="rounded-xl border border-rose-500/20 bg-rose-500/[0.05] p-3.5">
-                      <p className="text-[10.5px] font-semibold uppercase tracking-wider text-rose-300">
+                    <div className="rounded-xl bg-bad-soft p-3.5">
+                      <p className="text-xs font-semibold tracking-wider text-bad">
                         Approver rejection reason
                       </p>
-                      <p className="mt-1.5 text-[11.5px] leading-relaxed text-rose-100">
+                      <p className="mt-1.5 text-xs leading-relaxed text-bad">
                         {child.rejection_reason || "No rejection reason recorded."}
                       </p>
                     </div>
-                    <div className="rounded-xl border border-amber-500/20 bg-amber-500/[0.05] p-3.5">
-                      <p className="text-[10.5px] font-semibold uppercase tracking-wider text-amber-300">
+                    <div className="rounded-xl bg-warn-soft p-3.5">
+                      <p className="text-xs font-semibold tracking-wider text-warn">
                         Provider dispute explanation
                       </p>
-                      <p className="mt-1.5 text-[11.5px] leading-relaxed text-amber-100">
+                      <p className="mt-1.5 text-xs leading-relaxed text-warn">
                         {child.dispute_reason || "Awaiting provider dispute filing."}
                       </p>
                     </div>
                   </div>
 
-                  <div className="mt-3 grid gap-2 text-[11px] text-slate-400 sm:grid-cols-2">
+                  <div className="mt-3 grid gap-2 text-xs text-ink-2 sm:grid-cols-2">
                     <div className="flex items-center gap-2">
-                      <span className="text-slate-500">Evidence:</span>
+                      <span className="text-ink-3">Evidence:</span>
                       <HashChip hash={child.evidence_hash} />
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-slate-500">Resolution:</span>
-                      <span className="font-mono text-emerald-300">
+                      <span className="text-ink-3">Resolution:</span>
+                      <span className="font-mono text-ok">
                         {child.dispute_resolution_label || "Unresolved"}
                       </span>
                     </div>
@@ -350,22 +350,22 @@ export default function DisputesPage() {
                   {(child.latestFounderReview || child.latestAiReport) && (
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       {child.latestFounderReview && (
-                        <div className="inset p-3 text-[11px]">
-                          <p className="text-slate-500">Latest founder verdict</p>
+                        <div className="inset p-3 text-xs">
+                          <p className="text-ink-3">Latest founder verdict</p>
                           <div className="mt-1 flex items-center gap-2">
                             <StatusBadge status={child.latestFounderReview.verdict} />
-                            <span className="text-slate-400">
+                            <span className="text-ink-2">
                               {child.latestFounderReview.reason}
                             </span>
                           </div>
                         </div>
                       )}
                       {child.latestAiReport && (
-                        <div className="inset p-3 text-[11px]">
-                          <p className="text-slate-500">Latest AI verdict</p>
+                        <div className="inset p-3 text-xs">
+                          <p className="text-ink-3">Latest AI verdict</p>
                           <div className="mt-1 flex items-center gap-2">
                             <StatusBadge status={child.latestAiReport.verdict} />
-                            <span className="text-slate-400">
+                            <span className="text-ink-2">
                               confidence {(child.latestAiReport.confidence * 100).toFixed(0)}%
                             </span>
                           </div>
@@ -379,10 +379,10 @@ export default function DisputesPage() {
                       {records.map((r) => (
                         <div
                           key={r.id}
-                          className="inset flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[11px]"
+                          className="inset flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
                         >
-                          <span className="text-slate-300">
-                            <span className="font-mono text-amber-300">{r.triggerSource}</span> —{" "}
+                          <span className="text-ink-2">
+                            <span className="font-mono text-warn">{r.triggerSource}</span> —{" "}
                             {r.reason}
                           </span>
                           <div className="flex items-center gap-2">
@@ -407,7 +407,7 @@ export default function DisputesPage() {
                     </div>
                   )}
 
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3">
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -463,17 +463,17 @@ export default function DisputesPage() {
                   </div>
 
                   {isSelected && (
-                    <div className="mt-4 space-y-4 border-t border-slate-800 pt-4">
+                    <div className="mt-4 space-y-4 border-t border-line pt-4">
                       {detailLoading ? (
                         <LoadingSkeleton rows={2} height={48} />
                       ) : detail ? (
                         <>
                           {detail.agreement && (
-                            <div className="inset p-3.5 text-[11px]">
-                              <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                            <div className="inset p-3.5 text-xs">
+                              <p className="text-xs font-semibold tracking-wider text-ink-3">
                                 Agreement context
                               </p>
-                              <div className="mt-1.5 flex flex-wrap items-center gap-3 text-slate-300">
+                              <div className="mt-1.5 flex flex-wrap items-center gap-3 text-ink-2">
                                 <span>
                                   v{detail.agreement.activeVersion ?? detail.agreement.currentVersion}
                                 </span>
@@ -487,20 +487,20 @@ export default function DisputesPage() {
 
                           {detail.founderReviews.length > 0 && (
                             <div>
-                              <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                              <p className="mb-2 text-xs font-semibold tracking-wider text-ink-3">
                                 Founder review history
                               </p>
                               <div className="space-y-1.5">
                                 {detail.founderReviews.map((r) => (
-                                  <div key={r.id} className="inset p-3 text-[11px]">
+                                  <div key={r.id} className="inset p-3 text-xs">
                                     <div className="flex items-center justify-between gap-2">
-                                      <span className="font-mono text-slate-300">
+                                      <span className="font-mono text-ink-2">
                                         v{r.submissionVersion}
                                         {r.isReassessment ? " · reassessment" : ""}
                                       </span>
                                       <StatusBadge status={r.verdict} />
                                     </div>
-                                    <p className="mt-1 text-slate-400">{r.reason}</p>
+                                    <p className="mt-1 text-ink-2">{r.reason}</p>
                                   </div>
                                 ))}
                               </div>
@@ -509,20 +509,20 @@ export default function DisputesPage() {
 
                           {detail.aiReports.length > 0 && (
                             <div>
-                              <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                              <p className="mb-2 text-xs font-semibold tracking-wider text-ink-3">
                                 AI verification reports
                               </p>
                               <div className="space-y-1.5">
                                 {detail.aiReports.map((r) => (
-                                  <div key={r.id} className="inset p-3 text-[11px]">
+                                  <div key={r.id} className="inset p-3 text-xs">
                                     <div className="flex items-center justify-between gap-2">
-                                      <span className="text-slate-400">
+                                      <span className="text-ink-2">
                                         {r.providerName}/{r.modelName} · confidence{" "}
                                         {(r.confidence * 100).toFixed(0)}%
                                       </span>
                                       <StatusBadge status={r.verdict} />
                                     </div>
-                                    <p className="mt-1 text-slate-400">{r.explanation}</p>
+                                    <p className="mt-1 text-ink-2">{r.explanation}</p>
                                   </div>
                                 ))}
                               </div>
@@ -531,16 +531,16 @@ export default function DisputesPage() {
 
                           {detail.auditHistory.length > 0 && (
                             <div>
-                              <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                              <p className="mb-2 text-xs font-semibold tracking-wider text-ink-3">
                                 Audit trail
                               </p>
                               <div className="space-y-1">
                                 {detail.auditHistory.slice(0, 8).map((a) => (
                                   <div
                                     key={a.id}
-                                    className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-500"
+                                    className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-3"
                                   >
-                                    <span className="font-mono text-slate-400">{a.action}</span>
+                                    <span className="font-mono text-ink-2">{a.action}</span>
                                     <span>
                                       {shortAddress(a.actor_address)} ·{" "}
                                       {new Date(a.created_at).toLocaleString()}
@@ -553,12 +553,12 @@ export default function DisputesPage() {
 
                           {detail.revisions.length > 0 && (
                             <div>
-                              <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                              <p className="mb-2 text-xs font-semibold tracking-wider text-ink-3">
                                 Revisions
                               </p>
                               <div className="space-y-1.5">
                                 {detail.revisions.map((rev) => (
-                                  <div key={rev.id} className="inset p-3 text-[11px] text-slate-400">
+                                  <div key={rev.id} className="inset p-3 text-xs text-ink-2">
                                     v{rev.submissionVersion}
                                     {rev.resubmittedVersion ? ` → v${rev.resubmittedVersion}` : ""} —{" "}
                                     {rev.reason}
@@ -569,7 +569,7 @@ export default function DisputesPage() {
                           )}
                         </>
                       ) : (
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-xs text-ink-3">
                           Detailed history is unavailable for this child order.
                         </p>
                       )}
@@ -582,20 +582,20 @@ export default function DisputesPage() {
             {/* Workflow-only escalations */}
             {workflowOnly.length > 0 && (
               <section className="panel p-5">
-                <h2 className="mb-3 flex items-center gap-2 text-[15px] font-semibold text-slate-100">
-                  <AlertTriangle className="h-4 w-4 text-amber-300" />
+                <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
+                  <AlertTriangle className="h-4 w-4 text-ink" />
                   Workflow escalations ({workflowOnly.length})
                 </h2>
                 <div className="space-y-2">
                   {workflowOnly.map((e) => (
-                    <div key={e.id} className="inset flex flex-wrap items-center justify-between gap-3 p-3.5 text-[11.5px]">
+                    <div key={e.id} className="inset flex flex-wrap items-center justify-between gap-3 p-3.5 text-xs">
                       <div>
-                        <p className="text-slate-200">
+                        <p className="text-ink">
                           <span className="font-mono">Child #{e.childOnchainId}</span> ·{" "}
-                          <span className="font-mono text-amber-300">{e.triggerSource}</span>
+                          <span className="font-mono text-warn">{e.triggerSource}</span>
                         </p>
-                        <p className="mt-1 text-slate-400">{e.reason}</p>
-                        <p className="mt-1 text-[10.5px] text-slate-500">
+                        <p className="mt-1 text-ink-2">{e.reason}</p>
+                        <p className="mt-1 text-xs text-ink-3">
                           Raised by {shortAddress(e.raisedBy)} ·{" "}
                           {new Date(e.createdAt).toLocaleString()}
                         </p>
@@ -627,13 +627,13 @@ export default function DisputesPage() {
           {/* Guide / details side */}
           <aside className="space-y-4">
             <section className="panel p-6">
-              <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-                <Info className="h-4 w-4 text-indigo-300" />
+              <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+                <Info className="h-4 w-4 text-ink" />
                 How disputes resolve
               </h2>
-              <ol className="mt-4 space-y-3 text-[12px] leading-relaxed text-slate-400">
+              <ol className="mt-4 space-y-3 text-xs leading-relaxed text-ink-2">
                 <li className="flex gap-3">
-                  <span className="font-mono text-indigo-300">01</span>
+                  <span className="font-mono text-info">01</span>
                   <span>
                     A provider whose work was rejected may raise an on-chain dispute with a
                     written explanation. The workflow dispute record is created only after the
@@ -641,29 +641,29 @@ export default function DisputesPage() {
                   </span>
                 </li>
                 <li className="flex gap-3">
-                  <span className="font-mono text-indigo-300">02</span>
+                  <span className="font-mono text-info">02</span>
                   <span>
                     While disputed, the child order cannot be settled or cancelled and the
                     escrowed budget remains locked.
                   </span>
                 </li>
                 <li className="flex gap-3">
-                  <span className="font-mono text-indigo-300">03</span>
+                  <span className="font-mono text-info">03</span>
                   <span>
-                    Resolving with <strong className="text-slate-200">ReleasePayment</strong>{" "}
-                    pays the provider; <strong className="text-slate-200">UpholdRejection</strong>{" "}
+                    Resolving with <strong className="text-ink">ReleasePayment</strong>{" "}
+                    pays the provider; <strong className="text-ink">UpholdRejection</strong>{" "}
                     returns the allocation to the parent escrow. Both outcomes are final on-chain.
                   </span>
                 </li>
                 <li className="flex gap-3">
-                  <span className="font-mono text-indigo-300">04</span>
+                  <span className="font-mono text-info">04</span>
                   <span>
                     Conflicting founder and AI verdicts escalate automatically to dispute
                     resolution with both verdicts attached as context.
                   </span>
                 </li>
               </ol>
-              <div className="mt-4 flex items-start gap-2 rounded-xl border border-slate-800 bg-[#060911]/60 p-3 text-[11px] text-slate-500">
+              <div className="mt-4 flex items-start gap-2 rounded-xl border border-line bg-inset p-3 text-xs text-ink-3">
                 <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 Deadline timeouts create escalations and never auto-approve subjective work.
               </div>
@@ -671,13 +671,13 @@ export default function DisputesPage() {
 
             {address ? (
               <section className="panel p-6">
-                <h2 className="text-[15px] font-semibold tracking-tight text-slate-100">
+                <h2 className="text-sm font-semibold tracking-tight text-ink">
                   Connected wallet
                 </h2>
                 <div className="mt-3">
                   <AddressChip address={address} />
                 </div>
-                <p className="mt-3 text-[11.5px] leading-relaxed text-slate-500">
+                <p className="mt-3 text-xs leading-relaxed text-ink-3">
                   Wallet role determines which resolution actions succeed. The resolver allowlist
                   and independent-resolver policy are enforced server-side and any rejection is
                   shown verbatim.
@@ -685,11 +685,11 @@ export default function DisputesPage() {
               </section>
             ) : (
               <section className="panel p-6">
-                <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-                  <CheckCircle2 className="h-4 w-4 text-indigo-300" />
+                <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+                  <CheckCircle2 className="h-4 w-4 text-ink" />
                   Connect to act
                 </h2>
-                <p className="mt-2 text-[12px] leading-relaxed text-slate-400">
+                <p className="mt-2 text-xs leading-relaxed text-ink-2">
                   Connect a Freighter wallet to prepare dispute transactions. The on-chain
                   resolution source must sign the transaction, and workflow decisions require an
                   authenticated resolver session.
@@ -708,30 +708,30 @@ export default function DisputesPage() {
       >
         {resolveTarget && (
           <div className="space-y-4">
-            <p className="text-[13px] leading-relaxed text-slate-300">
+            <p className="text-[13px] leading-relaxed text-ink-2">
               {resolveTarget.resolution === "ReleasePayment"
                 ? `You are about to release ${resolveTarget.child.budget_usdc} USDC to the provider wallet ${shortAddress(resolveTarget.child.provider)}.`
                 : `You are about to uphold the rejection and return ${resolveTarget.child.budget_usdc} USDC to the parent escrow.`}
             </p>
-            <div className="inset p-3.5 text-xs text-slate-400">
+            <div className="inset p-3.5 text-xs text-ink-2">
               <p>
                 Resolution:{" "}
-                <span className="font-mono text-slate-200">{resolveTarget.resolution}</span>
+                <span className="font-mono text-ink">{resolveTarget.resolution}</span>
               </p>
               <p className="mt-1">
                 Rejection reason:{" "}
-                <span className="text-slate-300">
+                <span className="text-ink-2">
                   {resolveTarget.child.rejection_reason || "—"}
                 </span>
               </p>
               <p className="mt-1">
                 Provider statement:{" "}
-                <span className="text-slate-300">
+                <span className="text-ink-2">
                   {resolveTarget.child.dispute_reason || "—"}
                 </span>
               </p>
             </div>
-            <p className="text-[11px] leading-relaxed text-slate-500">
+            <p className="text-xs leading-relaxed text-ink-3">
               This action records an on-chain decision. It cannot be undone once confirmed on
               Stellar.
             </p>
@@ -764,10 +764,10 @@ export default function DisputesPage() {
       >
         {decisionTarget && (
           <form onSubmit={submitWorkflowDecision} className="space-y-4">
-            <div className="inset p-3.5 text-xs text-slate-400">
+            <div className="inset p-3.5 text-xs text-ink-2">
               <p>
                 Trigger:{" "}
-                <span className="font-mono text-amber-300">{decisionTarget.triggerSource}</span>
+                <span className="font-mono text-warn">{decisionTarget.triggerSource}</span>
               </p>
               <p className="mt-1">{decisionTarget.reason}</p>
             </div>
@@ -810,7 +810,7 @@ export default function DisputesPage() {
             </div>
 
             {decisionError && (
-              <div role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+              <div role="alert" className="rounded-lg bg-bad-soft p-3 text-xs text-bad">
                 {decisionError}
               </div>
             )}

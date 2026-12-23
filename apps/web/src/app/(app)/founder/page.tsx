@@ -314,8 +314,8 @@ export default function FounderDeskPage() {
             {/* Review queue */}
             <section className="panel p-6">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-                  <ShieldCheck className="h-4 w-4 text-indigo-300" />
+                <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+                  <ShieldCheck className="h-4 w-4 text-ink" />
                   Review Queue ({awaitingReview.length})
                 </h2>
                 <Link href="/verification" className="link text-xs">
@@ -340,35 +340,35 @@ export default function FounderDeskPage() {
                         key={childId}
                         className={`rounded-xl border p-4 transition ${
                           isSelected
-                            ? "border-indigo-400/40 bg-indigo-500/[0.06]"
-                            : "border-slate-800 bg-[#060911]/60"
+                            ? "border-info-line bg-info-soft"
+                            : "border-line bg-inset"
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-sm font-semibold text-slate-100">
+                            <span className="text-sm font-semibold text-ink">
                               Child #{child.id}
                             </span>
-                            <span className="text-[11px] text-slate-500">
+                            <span className="text-xs text-ink-3">
                               Parent #{child.parent_id}
                             </span>
                             <StatusBadge status={child.status} />
                           </div>
-                          <span className="font-mono text-xs text-emerald-300">
+                          <span className="font-mono text-xs text-ok">
                             {child.budget_usdc} USDC
                           </span>
                         </div>
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-3">
                           <span>
                             Provider{" "}
-                            <span className="font-mono text-slate-300">
+                            <span className="font-mono text-ink-2">
                               {shortAddress(child.provider)}
                             </span>
                             {parent && (
                               <>
                                 {" "}
                                 · approver{" "}
-                                <span className="font-mono text-slate-300">
+                                <span className="font-mono text-ink-2">
                                   {shortAddress(parent.approver)}
                                 </span>
                               </>
@@ -400,8 +400,8 @@ export default function FounderDeskPage() {
             {/* Evidence inspector */}
             <section className="panel p-6">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-                  <FileCheck2 className="h-4 w-4 text-indigo-300" />
+                <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+                  <FileCheck2 className="h-4 w-4 text-ink" />
                   Evidence Inspector
                 </h2>
                 {children.length > 0 && (
@@ -424,7 +424,7 @@ export default function FounderDeskPage() {
               </div>
 
               {selectedChildId === null ? (
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-ink-3">
                   Select a child order to inspect submitted evidence, verify integrity and
                   download artifacts.
                 </p>
@@ -434,39 +434,39 @@ export default function FounderDeskPage() {
                 <ErrorBanner message={evidenceError} onRetry={() => void loadEvidence(selectedChildId)} />
               ) : evidenceState ? (
                 <div className="space-y-4">
-                  <p className="text-[11px] leading-relaxed text-slate-500">
+                  <p className="text-xs leading-relaxed text-ink-3">
                     An on-chain evidence hash proves which bytes were referenced at ledger time.
                     It does not independently verify the truth or quality of a deliverable.
                   </p>
-                  <div className="inset grid gap-2 p-4 text-[11.5px] sm:grid-cols-2">
+                  <div className="inset grid gap-2 p-4 text-xs sm:grid-cols-2">
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">On-chain status</span>
+                      <span className="text-ink-3">On-chain status</span>
                       <StatusBadge status={evidenceState.onchainStatus ?? "UNKNOWN"} />
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Submissions</span>
-                      <span className="font-mono text-slate-200">
+                      <span className="text-ink-3">Submissions</span>
+                      <span className="font-mono text-ink">
                         {evidenceState.submissionCount}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2 sm:col-span-2">
-                      <span className="text-slate-500">Anchored evidence hash</span>
+                      <span className="text-ink-3">Anchored evidence hash</span>
                       <HashChip hash={evidenceState.onchainEvidenceHash} />
                     </div>
                   </div>
 
                   <div>
-                    <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                    <p className="mb-2 text-xs font-semibold text-ink-3">
                       Assurance pipeline
                     </p>
                     <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
                       {evidenceState.assuranceStages.map((stage) => (
                         <div
                           key={stage.stage}
-                          className={`rounded-lg border px-2.5 py-2 text-[10.5px] ${
+                          className={`rounded-lg border px-2.5 py-2 text-xs ${
                             stage.completed
-                              ? "border-emerald-500/25 bg-emerald-500/[0.07] text-emerald-200"
-                              : "border-slate-800 bg-[#060911]/60 text-slate-500"
+                              ? "border-ok-line bg-ok-soft text-ok"
+                              : "border-line bg-inset text-ink-3"
                           }`}
                         >
                           {stage.completed ? "✓ " : "○ "}
@@ -483,7 +483,7 @@ export default function FounderDeskPage() {
                   )}
 
                   {evidenceState.records.length === 0 ? (
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-ink-3">
                       No off-chain evidence files have been uploaded for this child yet.
                     </p>
                   ) : (
@@ -491,21 +491,21 @@ export default function FounderDeskPage() {
                       {evidenceState.records.map((rec) => (
                         <div key={rec.id} className="inset p-3.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-[12.5px] font-medium text-slate-100">
+                            <span className="text-[13px] font-medium text-ink">
                               {rec.title}{" "}
-                              <span className="font-mono text-[10.5px] text-slate-500">
+                              <span className="font-mono text-xs text-ink-3">
                                 v{rec.version}
                               </span>
                             </span>
                             <StatusBadge status={rec.review_status} />
                           </div>
                           {rec.description && (
-                            <p className="mt-1 text-[11.5px] text-slate-400">{rec.description}</p>
+                            <p className="mt-1 text-xs text-ink-2">{rec.description}</p>
                           )}
-                          <p className="mt-1.5 font-mono text-[10.5px] break-all text-slate-500">
+                          <p className="mt-1.5 font-mono text-xs break-all text-ink-3">
                             {rec.sha256_hash}
                           </p>
-                          <p className="mt-1 text-[10.5px] text-slate-500">
+                          <p className="mt-1 text-xs text-ink-3">
                             {rec.original_filename} · {formatBytes(rec.file_size_bytes)} ·{" "}
                             {new Date(rec.created_at).toLocaleString()}
                           </p>
@@ -541,17 +541,17 @@ export default function FounderDeskPage() {
           {/* Deadlines */}
           <section className="panel p-6">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-                <Clock className="h-4 w-4 text-amber-300" />
+              <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+                <Clock className="h-4 w-4 text-ink" />
                 Active Deadlines (server UTC)
               </h2>
-              <span className="text-[11px] text-slate-500">
+              <span className="text-xs text-ink-3">
                 Silence never auto-approves subjective work — missed reviews escalate to dispute
                 resolution.
               </span>
             </div>
             {deadlines.length === 0 ? (
-              <p className="text-xs text-slate-500">No deadline events scheduled yet.</p>
+              <p className="text-xs text-ink-3">No deadline events scheduled yet.</p>
             ) : (
               <div className="space-y-2">
                 {deadlines.map((d) => (
@@ -559,10 +559,10 @@ export default function FounderDeskPage() {
                     key={d.id}
                     className="inset flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs"
                   >
-                    <span className="font-mono text-slate-200">
+                    <span className="text-ink">
                       Child #{d.childOnchainId} · {d.deadlineType}
                     </span>
-                    <span className="font-mono text-[11px] text-slate-400">
+                    <span className="font-mono text-xs text-ink-2">
                       {new Date(d.dueAt).toUTCString()}
                     </span>
                     <StatusBadge status={d.isOverdue ? "MISSED" : d.status} />
@@ -576,7 +576,7 @@ export default function FounderDeskPage() {
           {pendingConfirmations > 0 && (
             <section className="panel p-6">
               <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-[15px] font-semibold tracking-tight text-slate-100">
+                <h2 className="text-sm font-semibold tracking-tight text-ink">
                   Agreements awaiting confirmation ({pendingConfirmations})
                 </h2>
                 <Link href="/agreements" className="link text-xs">
@@ -596,13 +596,13 @@ export default function FounderDeskPage() {
                       <Link
                         key={ag.id}
                         href="/agreements"
-                        className="inset flex flex-wrap items-center justify-between gap-2 p-3.5 text-xs transition hover:border-indigo-400/30"
+                        className="inset flex flex-wrap items-center justify-between gap-2 p-3.5 text-xs transition hover:border-info-line"
                       >
-                        <span className="font-medium text-slate-100">
+                        <span className="font-medium text-ink">
                           {latest?.title ?? "Agreement"}
                         </span>
                         <span className="flex items-center gap-2">
-                          <span className="font-mono text-[10.5px] text-slate-500">
+                          <span className="font-mono text-xs text-ink-3">
                             v{ag.currentVersion} · {shortAddress(ag.ownerAddress)} ↔{" "}
                             {shortAddress(ag.providerAddress)}
                           </span>

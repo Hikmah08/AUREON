@@ -260,16 +260,16 @@ export default function ChildOrdersPage() {
       {children.length > 0 && (
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="inset flex items-center justify-between px-4 py-3 text-xs">
-            <span className="text-slate-500">Open obligations</span>
-            <span className="font-mono text-slate-100 tabular-nums">{counts.open}</span>
+            <span className="text-ink-3">Open obligations</span>
+            <span className="text-ink tabular-nums">{counts.open}</span>
           </div>
           <div className="inset flex items-center justify-between px-4 py-3 text-xs">
-            <span className="text-slate-500">Accepted (eligible for settlement)</span>
-            <span className="font-mono text-emerald-300 tabular-nums">{counts.accepted}</span>
+            <span className="text-ink-3">Accepted (eligible for settlement)</span>
+            <span className="text-ink tabular-nums">{counts.accepted}</span>
           </div>
           <div className="inset flex items-center justify-between px-4 py-3 text-xs">
-            <span className="text-slate-500">Disputed</span>
-            <span className="font-mono text-amber-300 tabular-nums">{counts.disputed}</span>
+            <span className="text-ink-3">Disputed</span>
+            <span className="text-warn tabular-nums">{counts.disputed}</span>
           </div>
         </div>
       )}
@@ -288,7 +288,7 @@ export default function ChildOrdersPage() {
           ))}
         </div>
         <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" />
           <input
             type="search"
             value={search}
@@ -331,11 +331,11 @@ export default function ChildOrdersPage() {
               <tbody>
                 {paged.map((child) => (
                   <tr key={child.id}>
-                    <td className="font-mono font-semibold text-slate-100">#{child.id}</td>
+                    <td className="font-semibold text-ink">#{child.id}</td>
                     <td>
                       <Link
                         href={`/orders/${child.parent_id}`}
-                        className="link font-mono text-xs"
+                        className="link text-xs"
                       >
                         Parent #{child.parent_id}
                       </Link>
@@ -349,10 +349,10 @@ export default function ChildOrdersPage() {
                     <td>
                       <HashChip hash={child.evidence_hash} />
                     </td>
-                    <td className="text-right font-mono text-slate-200 tabular-nums">
+                    <td className="text-right text-ink tabular-nums">
                       {child.budget_usdc}
                     </td>
-                    <td className="text-right font-mono text-emerald-300 tabular-nums">
+                    <td className="text-right text-ink tabular-nums">
                       {child.settled_amount_usdc}
                     </td>
                     <td>
@@ -377,7 +377,7 @@ export default function ChildOrdersPage() {
                         )}
                         <Link
                           href={`/orders/${child.parent_id}`}
-                          className="text-xs text-slate-400 transition hover:text-indigo-300"
+                          className="text-xs text-ink-2 transition hover:text-info"
                         >
                           Details
                         </Link>
@@ -390,7 +390,7 @@ export default function ChildOrdersPage() {
           </div>
 
           {totalPages > 1 && (
-            <div className="flex items-center justify-between text-xs text-slate-500">
+            <div className="flex items-center justify-between text-xs text-ink-3">
               <span>
                 Page {page} of {totalPages} · {filtered.length} child orders
               </span>
@@ -433,47 +433,47 @@ export default function ChildOrdersPage() {
             <div className="space-y-5">
               <div className="inset grid gap-3 p-4 text-xs sm:grid-cols-2">
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Status</span>
+                  <span className="text-ink-3">Status</span>
                   <StatusBadge status={selected.status} />
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Parent</span>
+                  <span className="text-ink-3">Parent</span>
                   <Link href={`/orders/${selected.parent_id}`} className="link font-mono">
                     #{selected.parent_id}
                   </Link>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Provider</span>
+                  <span className="text-ink-3">Provider</span>
                   <AddressChip address={selected.provider} />
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Budget</span>
-                  <span className="font-mono text-slate-200">{selected.budget_usdc} USDC</span>
+                  <span className="text-ink-3">Budget</span>
+                  <span className="font-mono text-ink">{selected.budget_usdc} USDC</span>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Settled</span>
-                  <span className="font-mono text-emerald-300">
+                  <span className="text-ink-3">Settled</span>
+                  <span className="font-mono text-ok">
                     {selected.settled_amount_usdc} USDC
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Submissions</span>
-                  <span className="font-mono text-slate-200">{selected.submission_count}</span>
+                  <span className="text-ink-3">Submissions</span>
+                  <span className="font-mono text-ink">{selected.submission_count}</span>
                 </div>
                 {parent && (
                   <>
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Parent owner</span>
+                      <span className="text-ink-3">Parent owner</span>
                       <AddressChip address={parent.owner} />
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Approver</span>
+                      <span className="text-ink-3">Approver</span>
                       <AddressChip address={parent.approver} />
                     </div>
                   </>
                 )}
                 <div className="flex items-center justify-between gap-2 sm:col-span-2">
-                  <span className="text-slate-500">Evidence hash</span>
+                  <span className="text-ink-3">Evidence hash</span>
                   <HashChip hash={selected.evidence_hash} />
                 </div>
               </div>
@@ -481,21 +481,21 @@ export default function ChildOrdersPage() {
               {(selected.rejection_reason || selected.dispute_reason) && (
                 <div className="grid gap-3 sm:grid-cols-2">
                   {selected.rejection_reason && (
-                    <div className="rounded-xl border border-rose-500/20 bg-rose-500/[0.05] p-3.5">
-                      <p className="text-[10.5px] font-semibold uppercase tracking-wider text-rose-300">
+                    <div className="rounded-xl bg-bad-soft p-3.5">
+                      <p className="text-xs font-semibold tracking-wider text-bad">
                         Rejection reason
                       </p>
-                      <p className="mt-1.5 text-[11.5px] leading-relaxed text-rose-100">
+                      <p className="mt-1.5 text-xs leading-relaxed text-bad">
                         {selected.rejection_reason}
                       </p>
                     </div>
                   )}
                   {selected.dispute_reason && (
-                    <div className="rounded-xl border border-amber-500/20 bg-amber-500/[0.05] p-3.5">
-                      <p className="text-[10.5px] font-semibold uppercase tracking-wider text-amber-300">
+                    <div className="rounded-xl bg-warn-soft p-3.5">
+                      <p className="text-xs font-semibold tracking-wider text-warn">
                         Provider dispute
                       </p>
-                      <p className="mt-1.5 text-[11.5px] leading-relaxed text-amber-100">
+                      <p className="mt-1.5 text-xs leading-relaxed text-warn">
                         {selected.dispute_reason}
                       </p>
                     </div>
@@ -504,15 +504,15 @@ export default function ChildOrdersPage() {
               )}
 
               {actionError && (
-                <div role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+                <div role="alert" className="rounded-lg bg-bad-soft p-3 text-xs text-bad">
                   {actionError}
                 </div>
               )}
 
               {/* Role-aware actions */}
-              <div className="space-y-3 border-t border-slate-800 pt-4">
+              <div className="space-y-3 border-t border-line pt-4">
                 {!address && (
-                  <p className="text-[11.5px] text-slate-500">
+                  <p className="text-xs text-ink-3">
                     Connect a wallet to see the actions available to your role.
                   </p>
                 )}
@@ -596,7 +596,7 @@ export default function ChildOrdersPage() {
                     >
                       Settle {selected.budget_usdc} USDC to Provider
                     </Button>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-xs text-ink-3">
                       Settlement is permissionless once work is accepted. The coordination layer
                       must also mark the submission eligible under dual verification.
                     </p>
@@ -608,7 +608,7 @@ export default function ChildOrdersPage() {
                     <Link href="/disputes" className="btn btn-warning">
                       Open Dispute Centre
                     </Link>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-xs text-ink-3">
                       {isProvider
                         ? "As the provider, you can raise a dispute with a written justification."
                         : "The provider may raise a dispute. Rejections do not confiscate escrowed funds."}
@@ -634,18 +634,18 @@ export default function ChildOrdersPage() {
                 )}
 
                 {["Settled", "Cancelled"].includes(selected.status) && (
-                  <div className="flex items-center gap-2 text-[11.5px] text-slate-500">
+                  <div className="flex items-center gap-2 text-xs text-ink-3">
                     {selected.status === "Settled" ? (
-                      <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                      <CheckCircle2 className="h-4 w-4 text-ok" />
                     ) : (
-                      <XCircle className="h-4 w-4 text-slate-500" />
+                      <XCircle className="h-4 w-4 text-ink-3" />
                     )}
                     This child order is final and requires no further action.
                   </div>
                 )}
 
                 {selected.status === "Disputed" && (
-                  <p className="flex items-center gap-1.5 text-[11px] text-amber-300">
+                  <p className="flex items-center gap-1.5 text-xs text-warn">
                     <Clock className="h-3.5 w-3.5" /> Disputed balances remain locked until resolved.
                   </p>
                 )}

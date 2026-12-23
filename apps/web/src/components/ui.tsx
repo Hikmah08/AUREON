@@ -21,30 +21,18 @@ import { EXPLORER_BASE, shortAddress } from "@/lib/api";
 type Tone = "neutral" | "accent" | "positive" | "caution" | "danger";
 
 const TONE_CLASSES: Record<Tone, { wrap: string; dot: string }> = {
-  neutral: {
-    wrap: "border-slate-500/25 bg-slate-500/10 text-slate-300",
-    dot: "bg-slate-400",
-  },
-  accent: {
-    wrap: "border-indigo-400/30 bg-indigo-500/10 text-indigo-200",
-    dot: "bg-indigo-300",
-  },
-  positive: {
-    wrap: "border-emerald-400/30 bg-emerald-500/10 text-emerald-200",
-    dot: "bg-emerald-400",
-  },
-  caution: {
-    wrap: "border-amber-400/30 bg-amber-500/10 text-amber-200",
-    dot: "bg-amber-400",
-  },
-  danger: {
-    wrap: "border-rose-400/30 bg-rose-500/10 text-rose-200",
-    dot: "bg-rose-400",
-  },
+  neutral: { wrap: "text-ink-2", dot: "bg-ink-3" },
+  accent: { wrap: "text-info", dot: "bg-info-solid" },
+  positive: { wrap: "text-ok", dot: "bg-ok-solid" },
+  caution: { wrap: "text-warn", dot: "bg-warn-solid" },
+  danger: { wrap: "text-bad", dot: "bg-bad-solid" },
 };
 
 function statusTone(value: string): Tone {
-  const normalized = value.replace(/[\s-]+/g, "_");
+  const normalized = value
+    .replace(/([a-z])([A-Z])/g, "$1_$2")
+    .replace(/[\s-]+/g, "_")
+    .toUpperCase();
   if (
     [
       "SETTLED",
@@ -135,10 +123,10 @@ export function StatusBadge({
   const classes = TONE_CLASSES[tone];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold tracking-[0.06em] uppercase ${classes.wrap} ${className}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs ${classes.wrap} ${className}`}
     >
       {dot && <span className={`h-1.5 w-1.5 rounded-full ${classes.dot}`} />}
-      {raw}
+      <span className="inline-block lowercase first-letter:uppercase">{raw}</span>
     </span>
   );
 }
@@ -214,9 +202,9 @@ export function CopyButton({
           // Clipboard unavailable in this context
         }
       }}
-      className={`text-slate-500 transition hover:text-indigo-300 ${className}`}
+      className={`text-ink-3 transition hover:text-info ${className}`}
     >
-      {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+      {copied ? <Check className="h-3.5 w-3.5 text-ok" /> : <Copy className="h-3.5 w-3.5" />}
     </button>
   );
 }
@@ -231,7 +219,7 @@ export function AddressChip({
   label?: string;
 }) {
   if (!address) {
-    return <span className="font-mono text-xs text-slate-600">—</span>;
+    return <span className="font-mono text-xs text-ink-3">—</span>;
   }
 
   const href =
@@ -242,9 +230,9 @@ export function AddressChip({
         : `${EXPLORER_BASE}/account/${address}`;
 
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-700/60 bg-slate-900/60 px-2 py-1 font-mono text-[11px] text-slate-300">
+    <span className="inline-flex items-center gap-1.5 font-mono text-xs text-ink-2">
       {label && (
-        <span className="font-sans text-[10px] font-medium uppercase tracking-wider text-slate-500">
+        <span className="font-sans text-xs font-medium tracking-wider text-ink-3">
           {label}
         </span>
       )}
@@ -255,7 +243,7 @@ export function AddressChip({
         target="_blank"
         rel="noopener noreferrer"
         aria-label="View on Stellar Explorer"
-        className="text-slate-500 transition hover:text-indigo-300"
+        className="text-ink-3 transition hover:text-info"
       >
         <ExternalLink className="h-3 w-3" />
       </a>
@@ -264,11 +252,11 @@ export function AddressChip({
 }
 
 export function HashChip({ hash, label }: { hash?: string | null; label?: string }) {
-  if (!hash) return <span className="font-mono text-xs text-slate-600">—</span>;
+  if (!hash) return <span className="font-mono text-xs text-ink-3">—</span>;
   return (
-    <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-slate-700/60 bg-slate-900/60 px-2 py-1 font-mono text-[11px] text-slate-300">
+    <span className="inline-flex max-w-full items-center gap-1.5 font-mono text-xs text-ink-2">
       {label && (
-        <span className="font-sans text-[10px] font-medium uppercase tracking-wider text-slate-500">
+        <span className="font-sans text-xs font-medium tracking-wider text-ink-3">
           {label}
         </span>
       )}
@@ -299,40 +287,23 @@ export function MetricCard({
   icon?: ReactNode;
   trend?: string;
 }) {
-  const accents: Record<string, string> = {
-    default: "border-slate-800/80 bg-[var(--surface-1)]",
-    accent: "border-indigo-500/25 bg-gradient-to-br from-indigo-500/[0.08] to-[var(--surface-1)]",
-    positive: "border-emerald-500/20 bg-gradient-to-br from-emerald-500/[0.07] to-[var(--surface-1)]",
-    caution: "border-amber-500/25 bg-gradient-to-br from-amber-500/[0.07] to-[var(--surface-1)]",
-    danger: "border-rose-500/25 bg-gradient-to-br from-rose-500/[0.07] to-[var(--surface-1)]",
-  };
-  const iconColor: Record<string, string> = {
-    default: "text-slate-500",
-    accent: "text-indigo-300",
-    positive: "text-emerald-300",
-    caution: "text-amber-300",
-    danger: "text-rose-300",
-  };
-
   return (
-    <div
-      className={`rounded-2xl border p-5 transition-colors duration-200 hover:border-slate-600/60 ${accents[accent]}`}
-    >
+    <div className="stat-tile">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-          {label}
+        <p className="text-[13px] font-medium text-ink">{label}</p>
+        {icon && <span className="text-ink-3">{icon}</span>}
+      </div>
+      <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3">
+        <p
+          className={`text-2xl font-semibold leading-9 tracking-tight tabular-nums ${
+            accent === "danger" ? "text-bad" : "text-ink"
+          }`}
+        >
+          {value}
         </p>
-        {icon && <span className={iconColor[accent]}>{icon}</span>}
+        {trend && <span className="text-xs text-ink">{trend}</span>}
       </div>
-      <p className="mt-3 font-mono text-[26px] font-semibold leading-none tracking-tight text-slate-50 tabular-nums">
-        {value}
-      </p>
-      <div className="mt-2 flex items-center justify-between gap-2">
-        {sublabel && <p className="text-[11.5px] leading-snug text-slate-500">{sublabel}</p>}
-        {trend && (
-          <span className={`text-[10.5px] font-medium ${iconColor[accent]}`}>{trend}</span>
-        )}
-      </div>
+      {sublabel && <p className="mt-0.5 text-xs text-ink-3">{sublabel}</p>}
     </div>
   );
 }
@@ -353,15 +324,15 @@ export function ErrorBanner({
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-rose-500/30 bg-rose-500/[0.08] p-4 text-sm text-rose-200"
+      className="flex flex-wrap items-start justify-between gap-4 rounded-xl bg-bad-soft p-4 text-sm text-bad"
     >
       <div className="flex items-start gap-3">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-bad" />
         <div>
-          <p className="font-medium text-rose-100">{title ?? message}</p>
-          {title && <p className="mt-1 text-xs text-rose-200/80">{message}</p>}
+          <p className="font-medium text-bad">{title ?? message}</p>
+          {title && <p className="mt-1 text-xs text-bad">{message}</p>}
           {!title && (
-            <p className="mt-1 text-xs text-rose-200/70">
+            <p className="mt-1 text-xs text-bad">
               Verify that the AUREON API is reachable and Stellar RPC is responding.
             </p>
           )}
@@ -371,7 +342,7 @@ export function ErrorBanner({
         <button
           type="button"
           onClick={onRetry}
-          className="rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-100 transition hover:bg-rose-500/20"
+          className="rounded-lg bg-bad-soft px-3 py-1.5 text-xs font-medium text-bad transition hover:bg-bad-soft"
         >
           Retry
         </button>
@@ -382,20 +353,20 @@ export function ErrorBanner({
 
 const NOTICE_STYLES = {
   info: {
-    wrap: "border-indigo-500/25 bg-indigo-500/[0.07] text-indigo-100",
-    icon: <Info className="mt-0.5 h-4 w-4 shrink-0 text-indigo-300" />,
+    wrap: "border-info-line bg-info-soft text-info",
+    icon: <Info className="mt-0.5 h-4 w-4 shrink-0 text-info" />,
   },
   success: {
-    wrap: "border-emerald-500/30 bg-emerald-500/[0.08] text-emerald-100",
-    icon: <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />,
+    wrap: "border-ok-line bg-ok-soft text-ok",
+    icon: <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-ok" />,
   },
   warning: {
-    wrap: "border-amber-500/30 bg-amber-500/[0.07] text-amber-100",
-    icon: <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />,
+    wrap: "border-warn-line bg-warn-soft text-warn",
+    icon: <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" />,
   },
   danger: {
-    wrap: "border-rose-500/30 bg-rose-500/[0.08] text-rose-100",
-    icon: <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />,
+    wrap: "border-bad-line bg-bad-soft text-bad",
+    icon: <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-bad" />,
   },
 } as const;
 
@@ -448,10 +419,10 @@ export function EmptyState({
   icon?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-800 bg-slate-950/40 px-6 py-12 text-center">
-      {icon && <div className="mb-3 text-slate-600">{icon}</div>}
-      <p className="text-sm font-medium text-slate-200">{title}</p>
-      <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-500">{description}</p>
+    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-inset px-6 py-12 text-center">
+      {icon && <div className="mb-3 text-ink-3">{icon}</div>}
+      <p className="text-sm font-medium text-ink">{title}</p>
+      <p className="mt-1.5 max-w-md text-xs leading-relaxed text-ink-3">{description}</p>
       {action && <div className="mt-5">{action}</div>}
     </div>
   );
@@ -463,7 +434,7 @@ export function LoadingSkeleton({ rows = 3, height = 64 }: { rows?: number; heig
       {Array.from({ length: rows }).map((_, idx) => (
         <div
           key={idx}
-          className="shimmer rounded-xl border border-slate-800/70"
+          className="shimmer rounded-xl border border-line"
           style={{ height }}
         />
       ))}
@@ -479,14 +450,14 @@ export function ProgressBar({
   tone?: "accent" | "positive" | "caution" | "danger";
 }) {
   const colors: Record<string, string> = {
-    accent: "bg-indigo-400",
-    positive: "bg-emerald-400",
-    caution: "bg-amber-400",
-    danger: "bg-rose-400",
+    accent: "bg-info-solid",
+    positive: "bg-ok-solid",
+    caution: "bg-warn-solid",
+    danger: "bg-bad-solid",
   };
   const clamped = Math.max(0, Math.min(100, value));
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800/80">
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-track">
       <div
         className={`h-full rounded-full transition-all duration-500 ${colors[tone]}`}
         style={{ width: `${clamped}%` }}
@@ -513,8 +484,8 @@ export function PageHeader({
   return (
     <div className="page-header">
       <div>
-        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h1 className="page-title">{title}</h1>
+        {eyebrow && !subtitle && <p className="eyebrow">{eyebrow}</p>}
         {subtitle && <p className="page-subtitle">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
@@ -557,7 +528,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -566,17 +537,17 @@ export function Modal({
       }}
     >
       <div
-        className={`rise-in max-h-[90vh] w-full overflow-y-auto rounded-2xl border border-slate-700/70 bg-[#0b111d] shadow-[var(--shadow-pop)] ${
+        className={`rise-in max-h-[90vh] w-full overflow-y-auto rounded-3xl bg-canvas shadow-[var(--shadow-pop)] ${
           size === "lg" ? "max-w-2xl" : "max-w-lg"
         }`}
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-800 bg-[#0b111d]/95 px-6 py-4 backdrop-blur">
-          <h3 className="text-[15px] font-semibold tracking-tight text-slate-100">{title}</h3>
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-canvas px-6 py-4 backdrop-blur">
+          <h3 className="text-sm font-semibold tracking-tight text-ink">{title}</h3>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-slate-100"
+            className="rounded-lg p-1.5 text-ink-2 transition hover:bg-track hover:text-ink"
           >
             <X className="h-4 w-4" />
           </button>
@@ -602,8 +573,8 @@ export function KeyValue({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-xs">
-      <span className="text-slate-500">{label}</span>
-      <span className={mono ? "font-mono text-slate-200 tabular-nums" : "text-slate-200"}>
+      <span className="text-ink-3">{label}</span>
+      <span className={mono ? "text-ink tabular-nums" : "text-ink"}>
         {children}
       </span>
     </div>
@@ -619,8 +590,8 @@ export function CodeBlock({
 }) {
   return (
     <pre
-      className={`max-h-80 overflow-auto rounded-xl border border-slate-800 bg-[#04070d] p-4 font-mono text-[11px] leading-relaxed ${
-        tone === "positive" ? "text-emerald-200" : "text-slate-300"
+      className={`max-h-80 overflow-auto rounded-xl border border-line bg-inset p-4 font-mono text-xs leading-relaxed ${
+        tone === "positive" ? "text-ok" : "text-ink-2"
       }`}
     >
       {children}

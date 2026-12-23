@@ -268,8 +268,8 @@ export default function ProviderDeskPage() {
           {/* Agreement confirmations */}
           <section className="panel p-6">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-                <FileSignature className="h-4 w-4 text-indigo-300" />
+              <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+                <FileSignature className="h-4 w-4 text-ink" />
                 Agreements awaiting provider confirmation ({awaitingConfirmation})
               </h2>
               <Link href="/agreements" className="link text-xs">
@@ -310,22 +310,22 @@ export default function ProviderDeskPage() {
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-medium text-slate-100">
+                            <span className="text-sm font-medium text-ink">
                               {latest.title}
                             </span>
                             <StatusBadge status={ag.status} />
                             <span className="chip">v{latest.version}</span>
                           </div>
-                          <p className="mt-1.5 max-w-xl text-[11.5px] leading-relaxed text-slate-400">
+                          <p className="mt-1.5 max-w-xl text-xs leading-relaxed text-ink-2">
                             {latest.description}
                           </p>
                         </div>
-                        <span className="font-mono text-sm font-semibold text-emerald-300 tabular-nums">
+                        <span className="text-sm font-semibold text-ink tabular-nums">
                           {(Number(latest.budgetStroops) / 10_000_000).toFixed(2)} USDC
                         </span>
                       </div>
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-3 text-[11px]">
-                        <div className="flex flex-wrap items-center gap-3 text-slate-500">
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 text-xs">
+                        <div className="flex flex-wrap items-center gap-3 text-ink-3">
                           <span>
                             Owner ({ownerOk ? "Confirmed" : "Pending"}){" "}
                             {shortAddress(ag.ownerAddress)}
@@ -335,7 +335,7 @@ export default function ProviderDeskPage() {
                           </span>
                           <span>
                             Deadline{" "}
-                            <span className="font-mono text-slate-300">
+                            <span className="font-mono text-ink-2">
                               {new Date(latest.submissionDeadline).toUTCString().slice(0, 22)}
                             </span>
                           </span>
@@ -374,8 +374,8 @@ export default function ProviderDeskPage() {
           {/* Assignments */}
           <section className="panel p-6">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-                <FileCheck2 className="h-4 w-4 text-indigo-300" />
+              <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+                <FileCheck2 className="h-4 w-4 text-ink" />
                 Assignments &amp; payment tracking ({scopedChildren.length})
               </h2>
               <Link href="/children" className="link text-xs">
@@ -397,12 +397,12 @@ export default function ProviderDeskPage() {
                   <div key={child.id} className="inset p-4">
                     <div className="flex flex-wrap items-center justify-between gap-4">
                       <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="font-mono text-sm font-semibold text-slate-100">
+                        <span className="text-sm font-semibold text-ink">
                           Child #{child.id}
                         </span>
                         <Link
                           href={`/orders/${child.parent_id}`}
-                          className="link font-mono text-[11px]"
+                          className="link text-xs"
                         >
                           Parent #{child.parent_id}
                         </Link>
@@ -410,10 +410,10 @@ export default function ProviderDeskPage() {
                         <HashChip hash={child.evidence_hash} label="evidence" />
                       </div>
                       <div className="flex flex-wrap items-center gap-3 text-xs">
-                        <span className="font-mono text-slate-200 tabular-nums">
+                        <span className="text-ink tabular-nums">
                           {child.budget_usdc} USDC
                         </span>
-                        <span className="font-mono text-emerald-300 tabular-nums">
+                        <span className="text-ink tabular-nums">
                           settled {child.settled_amount_usdc}
                         </span>
                       </div>
@@ -422,13 +422,13 @@ export default function ProviderDeskPage() {
                     {(child.rejection_reason || child.dispute_reason) && (
                       <div className="mt-3 grid gap-2 sm:grid-cols-2">
                         {child.rejection_reason && (
-                          <p className="rounded-lg border border-rose-500/20 bg-rose-500/[0.05] p-2.5 text-[11px] text-rose-100">
+                          <p className="rounded-lg bg-bad-soft p-2.5 text-xs text-bad">
                             <span className="font-semibold">Rejection:</span>{" "}
                             {child.rejection_reason}
                           </p>
                         )}
                         {child.dispute_reason && (
-                          <p className="rounded-lg border border-amber-500/20 bg-amber-500/[0.05] p-2.5 text-[11px] text-amber-100">
+                          <p className="rounded-lg bg-warn-soft p-2.5 text-xs text-warn">
                             <span className="font-semibold">Dispute:</span>{" "}
                             {child.dispute_reason}
                           </p>
@@ -436,7 +436,7 @@ export default function ProviderDeskPage() {
                       </div>
                     )}
 
-                    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
+                    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
                       {!["Settled", "Cancelled", "Disputed"].includes(child.status) && (
                         <Link href="/evidence" className="btn btn-secondary btn-sm">
                           <Upload className="h-3.5 w-3.5" />
@@ -459,7 +459,7 @@ export default function ProviderDeskPage() {
                         </Link>
                       )}
                       {child.status === "Settled" && (
-                        <span className="inline-flex items-center gap-1.5 text-[11.5px] text-emerald-300">
+                        <span className="inline-flex items-center gap-1.5 text-xs text-ok">
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           Payment settled on-chain ({child.settled_amount_usdc} USDC)
                         </span>
@@ -476,12 +476,12 @@ export default function ProviderDeskPage() {
 
           {/* Deadlines */}
           <section className="panel p-6">
-            <h2 className="mb-4 flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-              <Clock className="h-4 w-4 text-amber-300" />
+            <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+              <Clock className="h-4 w-4 text-ink" />
               Deadlines on your assignments
             </h2>
             {scopedDeadlines.length === 0 ? (
-              <p className="text-xs text-slate-500">No deadline events recorded for your work.</p>
+              <p className="text-xs text-ink-3">No deadline events recorded for your work.</p>
             ) : (
               <div className="space-y-2">
                 {scopedDeadlines.map((d) => (
@@ -489,10 +489,10 @@ export default function ProviderDeskPage() {
                     key={d.id}
                     className="inset flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs"
                   >
-                    <span className="font-mono text-slate-200">
+                    <span className="text-ink">
                       Child #{d.childOnchainId} · {d.deadlineType}
                     </span>
-                    <span className="font-mono text-[11px] text-slate-400">
+                    <span className="font-mono text-xs text-ink-2">
                       {new Date(d.dueAt).toUTCString()}
                     </span>
                     <StatusBadge status={d.isOverdue ? "MISSED" : d.status} />
@@ -502,7 +502,7 @@ export default function ProviderDeskPage() {
             )}
           </section>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-500">
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-ink-3">
             <span className="inline-flex items-center gap-2">
               <Wallet className="h-3.5 w-3.5" />
               Payments settle directly from the Soroban contract to the recorded provider wallet.
@@ -523,14 +523,14 @@ export default function ProviderDeskPage() {
         title={disputeChild ? `Raise dispute — Child #${disputeChild.id}` : "Raise dispute"}
       >
         <form onSubmit={handleRaiseDispute} className="space-y-4">
-          <div className="inset p-3 text-xs text-slate-400">
+          <div className="inset p-3 text-xs text-ink-2">
             <p>
-              <span className="text-slate-500">Rejection reason: </span>
+              <span className="text-ink-3">Rejection reason: </span>
               {disputeChild?.rejection_reason || "—"}
             </p>
             <p className="mt-1">
-              <span className="text-slate-500">Provider wallet: </span>
-              <span className="font-mono text-slate-200">
+              <span className="text-ink-3">Provider wallet: </span>
+              <span className="font-mono text-ink">
                 {disputeChild?.provider ? shortAddress(disputeChild.provider) : "—"}
               </span>
             </p>
@@ -558,7 +558,7 @@ export default function ProviderDeskPage() {
                 {childEvidence.map((ev) => (
                   <label
                     key={ev.id}
-                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-800 bg-[#060911]/60 px-3 py-2 text-[11.5px] text-slate-300"
+                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-inset px-3 py-2 text-xs text-ink-2"
                   >
                     <input
                       type="checkbox"
@@ -574,7 +574,7 @@ export default function ProviderDeskPage() {
                     />
                     <span>
                       {ev.title}{" "}
-                      <span className="font-mono text-[10px] text-slate-500">
+                      <span className="font-mono text-xs text-ink-3">
                         v{ev.version} · {ev.sha256_hash.slice(0, 10)}…
                       </span>
                     </span>
@@ -585,7 +585,7 @@ export default function ProviderDeskPage() {
           )}
 
           {disputeError && (
-            <div role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+            <div role="alert" className="rounded-lg bg-bad-soft p-3 text-xs text-bad">
               {disputeError}
             </div>
           )}

@@ -69,20 +69,20 @@ export function WalletModal({
   return (
     <Modal open={open} onClose={() => (connecting ? undefined : onClose())} title="Connect a Stellar wallet">
       <div className="space-y-4">
-        <p className="text-[13px] leading-relaxed text-slate-400">
+        <p className="text-[13px] leading-relaxed text-ink-2">
           Choose a Stellar wallet to connect. AUREON never requests seed phrases or private keys —
           every transaction and authentication challenge is signed inside your wallet.
         </p>
 
         {address && (
           <div className="inset flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
-            <span className="text-slate-400">
-              Connected: <span className="font-medium text-slate-100">{walletName ?? "Wallet"}</span>
+            <span className="text-ink-2">
+              Connected: <span className="font-medium text-ink">{walletName ?? "Wallet"}</span>
             </span>
             <button
               type="button"
               onClick={handleDisconnect}
-              className="inline-flex items-center gap-1.5 text-rose-300 transition hover:text-rose-200"
+              className="inline-flex items-center gap-1.5 text-bad transition hover:text-bad"
             >
               <LogOut className="h-3.5 w-3.5" />
               Disconnect
@@ -99,20 +99,20 @@ export function WalletModal({
         )}
 
         {walletError && (
-          <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+          <div className="rounded-lg bg-bad-soft p-3 text-xs text-bad">
             {walletError}
           </div>
         )}
 
         {loadError && (
-          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100">
+          <div className="rounded-lg bg-warn-soft p-3 text-xs text-warn">
             {loadError}
           </div>
         )}
 
         {options === null ? (
-          <div className="flex items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-900/40 p-4 text-xs text-slate-400">
-            <RefreshCw className="h-4 w-4 animate-spin text-indigo-300" />
+          <div className="flex items-center gap-2.5 rounded-xl border border-line bg-inset p-4 text-xs text-ink-2">
+            <RefreshCw className="h-4 w-4 animate-spin text-info" />
             Detecting available Stellar wallets…
           </div>
         ) : (
@@ -123,28 +123,28 @@ export function WalletModal({
               const isPending = pendingId === option.id && connecting;
               return (
                 <li key={option.id}>
-                  <div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/40 p-3 transition hover:border-indigo-500/40">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-indigo-500/25 bg-indigo-500/10 font-mono text-xs font-semibold uppercase text-indigo-200">
+                  <div className="flex items-center gap-3 rounded-xl bg-panel p-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-info-soft text-xs font-semibold text-info">
                       {option.name.slice(0, 2)}
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-medium text-slate-100">{option.name}</span>
+                        <span className="text-sm font-medium text-ink">{option.name}</span>
                         {isActive ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-ok-soft px-2 py-0.5 text-xs font-medium text-ok">
                             <CheckCircle2 className="h-3 w-3" /> Connected
                           </span>
                         ) : option.isAvailable ? (
-                          <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] font-medium text-slate-400">
+                          <span className="rounded-full border border-line-strong px-2 py-0.5 text-xs font-medium text-ink-2">
                             {option.kind === "web" ? "Web wallet" : "Detected"}
                           </span>
                         ) : (
-                          <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-300">
+                          <span className="rounded-full bg-warn-soft px-2 py-0.5 text-xs font-medium text-warn">
                             Not detected
                           </span>
                         )}
                       </div>
-                      <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                      <p className="mt-0.5 text-xs leading-relaxed text-ink-3">
                         {option.description}
                       </p>
                     </div>
@@ -153,7 +153,7 @@ export function WalletModal({
                         href={option.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1.5 text-[11px] font-medium text-slate-300 transition hover:border-indigo-500/40 hover:text-white"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-line-strong px-2.5 py-1.5 text-xs font-medium text-ink-2 transition hover:border-info-line hover:text-ink"
                       >
                         Install <ExternalLink className="h-3 w-3" />
                       </a>
@@ -163,10 +163,10 @@ export function WalletModal({
                         onClick={() => void handleSelect(option)}
                         disabled={connecting || isPending}
                         aria-label={isActive ? `${option.name} (connected)` : `Connect with ${option.name}`}
-                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-medium transition disabled:opacity-50 ${
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition disabled:opacity-50 ${
                           isActive
-                            ? "border border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-                            : "border border-indigo-400/40 bg-indigo-500/90 text-white hover:bg-indigo-400"
+                            ? "bg-ok-soft text-ok"
+                            : "bg-solid text-on-solid hover:bg-solid-hover"
                         }`}
                       >
                         {isPending ? (
@@ -188,8 +188,8 @@ export function WalletModal({
           </ul>
         )}
 
-        <p className="flex items-start gap-2 text-[11px] leading-relaxed text-slate-500">
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+        <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-3">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" />
           Switching wallets disconnects the current wallet and clears its API session. Wallets that
           cannot sign arbitrary messages (for example Albedo and Rabet) authenticate by signing a
           zero-value challenge transaction instead.

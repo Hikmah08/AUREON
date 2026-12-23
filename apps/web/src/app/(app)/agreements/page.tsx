@@ -394,8 +394,8 @@ export default function AgreementsPage() {
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <FileSignature className="h-4 w-4 text-indigo-300" />
-                      <h2 className="text-base font-semibold tracking-tight text-slate-100">
+                      <FileSignature className="h-4 w-4 text-ink" />
+                      <h2 className="text-base font-semibold tracking-tight text-ink">
                         {latest.title}
                       </h2>
                       <StatusBadge status={ag.status} />
@@ -403,15 +403,15 @@ export default function AgreementsPage() {
                         v{latest.version} · {latest.verificationCategory}
                       </span>
                     </div>
-                    <p className="mt-2 max-w-2xl text-xs leading-relaxed text-slate-400">
+                    <p className="mt-2 max-w-2xl text-xs leading-relaxed text-ink-2">
                       {latest.description}
                     </p>
                   </div>
                   <div className="text-right">
-                    <div className="font-mono text-sm font-semibold text-emerald-300 tabular-nums">
+                    <div className="text-sm font-semibold text-ink tabular-nums">
                       {formatUsdcFromStroops(latest.budgetStroops)} USDC
                     </div>
-                    <div className="mt-1 flex items-center justify-end gap-2 text-[11px] text-slate-500">
+                    <div className="mt-1 flex items-center justify-end gap-2 text-xs text-ink-3">
                       {ag.parentOnchainId > 0 && (
                         <Link href={`/orders/${ag.parentOnchainId}`} className="link">
                           Parent #{ag.parentOnchainId}
@@ -424,15 +424,15 @@ export default function AgreementsPage() {
                   </div>
                 </div>
 
-                <div className="mt-5 grid gap-3 border-t border-slate-800 pt-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
+                <div className="mt-5 grid gap-3 border-t border-line pt-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
                   <div>
-                    <p className="text-slate-500">Owner ({ownerOk ? "Confirmed" : "Pending"})</p>
+                    <p className="text-ink-3">Owner ({ownerOk ? "Confirmed" : "Pending"})</p>
                     <div className="mt-1.5">
                       <AddressChip address={ag.ownerAddress} />
                     </div>
                   </div>
                   <div>
-                    <p className="text-slate-500">
+                    <p className="text-ink-3">
                       Provider ({providerOk ? "Confirmed" : "Pending"})
                     </p>
                     <div className="mt-1.5">
@@ -440,46 +440,46 @@ export default function AgreementsPage() {
                     </div>
                   </div>
                   <div>
-                    <p className="text-slate-500">Submission deadline (UTC)</p>
-                    <p className="mt-1.5 flex items-center gap-1.5 font-mono text-[11.5px] text-slate-200">
-                      <Clock className="h-3 w-3 text-slate-500" />
+                    <p className="text-ink-3">Submission deadline (UTC)</p>
+                    <p className="mt-1.5 flex items-center gap-1.5 font-mono text-xs text-ink">
+                      <Clock className="h-3 w-3 text-ink-3" />
                       {new Date(latest.submissionDeadline).toUTCString().slice(0, 22)}
                     </p>
                   </div>
                   <div>
-                    <p className="text-slate-500">Agreement SHA-256</p>
+                    <p className="text-ink-3">Agreement SHA-256</p>
                     <div className="mt-1.5">
                       <HashChip hash={ag.currentAgreementHash} />
                     </div>
                   </div>
                 </div>
 
-                <div className="mt-4 rounded-xl border border-slate-800/80 bg-[#060911]/60 p-4 text-xs">
+                <div className="mt-4 rounded-xl border border-line bg-inset p-4 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                    <p className="text-xs font-semibold text-ink-3">
                       Acceptance criteria ({latest.acceptanceCriteria.length})
                     </p>
-                    <p className="text-[10.5px] text-slate-500">
+                    <p className="text-xs text-ink-3">
                       Deliverables: {latest.deliverables.join(", ")}
                     </p>
                   </div>
-                  <ul className="mt-2.5 space-y-1.5 text-slate-300">
+                  <ul className="mt-2.5 space-y-1.5 text-ink-2">
                     {latest.acceptanceCriteria.map((c) => (
                       <li key={c.criterionKey} className="flex flex-wrap gap-x-2 leading-relaxed">
-                        <span className="font-mono text-indigo-300">{c.criterionKey}</span>
+                        <span className="font-mono text-info">{c.criterionKey}</span>
                         <span>
                           {c.title} — {c.description}
                         </span>
                         {!c.required && (
-                          <span className="text-[10px] uppercase text-slate-500">optional</span>
+                          <span className="text-xs text-ink-3">optional</span>
                         )}
                       </li>
                     ))}
                   </ul>
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-4">
-                  <span className="text-[11px] text-slate-500">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                  <span className="text-xs text-ink-3">
                     Versions preserved: {ag.versions.length} · Confirmations:{" "}
                     {ag.confirmations.length}
                   </span>
@@ -543,7 +543,7 @@ export default function AgreementsPage() {
                 </div>
 
                 {canConfirm && !isParty && (
-                  <p className="mt-3 text-[11px] text-slate-500">
+                  <p className="mt-3 text-xs text-ink-3">
                     {address
                       ? "Connected wallet is not a party to this agreement. Confirmations and amendments require the owner or provider wallet."
                       : "Connect the owner or provider wallet to confirm or amend this agreement."}
@@ -551,27 +551,27 @@ export default function AgreementsPage() {
                 )}
 
                 {isOpen && (
-                  <div className="mt-5 space-y-4 border-t border-slate-800 pt-5">
+                  <div className="mt-5 space-y-4 border-t border-line pt-5">
                     <div>
-                      <p className="mb-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                      <p className="mb-2.5 text-xs font-semibold text-ink-3">
                         Version history
                       </p>
                       <div className="space-y-2">
                         {ag.versions.map((v) => (
                           <div key={v.id} className="inset p-3.5 text-xs">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="flex items-center gap-2 font-mono text-slate-200">
-                                <GitCommitHorizontal className="h-3.5 w-3.5 text-indigo-300" />
+                              <span className="flex items-center gap-2 font-mono text-ink">
+                                <GitCommitHorizontal className="h-3.5 w-3.5 text-info" />
                                 v{v.version} · {v.title}
                               </span>
-                              <span className="font-mono text-[10.5px] text-slate-500">
+                              <span className="font-mono text-xs text-ink-3">
                                 {new Date(v.createdAt).toLocaleString()}
                               </span>
                             </div>
-                            <p className="mt-1.5 text-slate-400">
+                            <p className="mt-1.5 text-ink-2">
                               {v.changeSummary || "Initial proposal"}
                             </p>
-                            <div className="mt-2 flex flex-wrap items-center gap-3 text-[10.5px] text-slate-500">
+                            <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-ink-3">
                               <span>
                                 Proposed by <span className="font-mono">{shortAddress(v.proposedBy)}</span>
                               </span>
@@ -586,24 +586,24 @@ export default function AgreementsPage() {
                     </div>
 
                     <div>
-                      <p className="mb-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                      <p className="mb-2.5 text-xs font-semibold text-ink-3">
                         Confirmation &amp; amendment log
                       </p>
                       {ag.confirmations.length === 0 ? (
-                        <p className="text-xs text-slate-500">No confirmations recorded yet.</p>
+                        <p className="text-xs text-ink-3">No confirmations recorded yet.</p>
                       ) : (
                         <div className="space-y-1.5">
                           {ag.confirmations.map((c) => (
                             <div
                               key={c.id}
-                              className="inset flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-[11.5px]"
+                              className="inset flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
                             >
-                              <span className="text-slate-300">
+                              <span className="text-ink-2">
                                 <span className="font-mono">v{c.version}</span> · {c.partyRole}{" "}
-                                <span className="uppercase text-slate-500">{c.action.replace(/_/g, " ")}</span>
+                                <span className="text-ink-3">{c.action.replace(/_/g, " ")}</span>
                                 {c.comment ? ` — “${c.comment}”` : ""}
                               </span>
-                              <span className="font-mono text-[10.5px] text-slate-500">
+                              <span className="font-mono text-xs text-ink-3">
                                 {shortAddress(c.walletAddress)} ·{" "}
                                 {new Date(c.createdAt).toLocaleString()}
                               </span>
@@ -657,9 +657,9 @@ export default function AgreementsPage() {
             </div>
           </div>
 
-          <div className="inset p-3 text-slate-400">
+          <div className="inset p-3 text-ink-2">
             Owner:{" "}
-            <span className="font-mono text-slate-200">
+            <span className="font-mono text-ink">
               {address || "Connect wallet — your address becomes the owner"}
             </span>
           </div>
@@ -755,7 +755,7 @@ export default function AgreementsPage() {
             </div>
             <div className="mt-2 space-y-2.5">
               {criteria.map((c, idx) => (
-                <div key={idx} className="rounded-xl border border-slate-800 bg-[#060911]/70 p-3">
+                <div key={idx} className="rounded-xl border border-line bg-inset p-3">
                   <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
                     <div>
                       <label className="label" htmlFor={`crit-key-${idx}`}>
@@ -794,7 +794,7 @@ export default function AgreementsPage() {
                       />
                     </div>
                     <div className="flex items-end gap-2 pb-1">
-                      <label className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                      <label className="flex items-center gap-1.5 text-xs text-ink-2">
                         <input
                           type="checkbox"
                           checked={c.required}
@@ -815,7 +815,7 @@ export default function AgreementsPage() {
                           onClick={() =>
                             setCriteria((prev) => prev.filter((_, i) => i !== idx))
                           }
-                          className="btn btn-ghost btn-sm text-rose-300"
+                          className="btn btn-ghost btn-sm text-bad"
                           aria-label={`Remove criterion ${idx + 1}`}
                         >
                           Remove
@@ -923,7 +923,7 @@ export default function AgreementsPage() {
           </div>
 
           {formError && (
-            <div role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-rose-200">
+            <div role="alert" className="rounded-lg bg-bad-soft p-3 text-bad">
               {formError}
             </div>
           )}
@@ -950,7 +950,7 @@ export default function AgreementsPage() {
         title="Propose agreement amendment"
       >
         <form onSubmit={handleAmend} className="space-y-4 text-xs">
-          <p className="leading-relaxed text-slate-400">
+          <p className="leading-relaxed text-ink-2">
             An amendment creates a new version with a new canonical hash. Until the other party
             confirms, the currently active version remains in force and cannot be modified
             unilaterally.
@@ -984,7 +984,7 @@ export default function AgreementsPage() {
             />
           </div>
           {amendError && (
-            <div role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-rose-200">
+            <div role="alert" className="rounded-lg bg-bad-soft p-3 text-bad">
               {amendError}
             </div>
           )}

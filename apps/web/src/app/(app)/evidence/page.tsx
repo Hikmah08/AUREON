@@ -337,24 +337,24 @@ export default function EvidencePage() {
 
       {/* Pipeline legend */}
       <section className="panel p-5">
-        <p className="mb-3 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+        <p className="mb-3 text-xs font-semibold text-ink-3">
           Verification pipeline — distinct assurance states
         </p>
         <div className="grid gap-2 sm:grid-cols-5">
           {STAGES.map((stage, idx) => (
             <div
               key={stage}
-              className="flex items-center gap-2 rounded-lg border border-slate-800 bg-[#060911]/60 px-3 py-2 text-[11.5px] text-slate-300"
+              className="flex items-center gap-2 rounded-lg border border-line bg-inset px-3 py-2 text-xs text-ink-2"
             >
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-500/15 font-mono text-[10px] text-indigo-300">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-info-soft font-mono text-xs text-info">
                 {idx + 1}
               </span>
               {stage.replace(/_/g, " ")}
             </div>
           ))}
         </div>
-        <p className="mt-3 flex items-start gap-2 text-[11px] leading-relaxed text-slate-500">
-          <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+        <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-ink-3">
+          <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" />
           A blockchain hash proves that a specific byte sequence was referenced at ledger time.
           It does not independently verify the truth or quality of an off-chain deliverable.
         </p>
@@ -366,11 +366,11 @@ export default function EvidencePage() {
       <div className="grid gap-6 xl:grid-cols-[1fr_0.95fr]">
         {/* Upload */}
         <form onSubmit={handleUpload} className="panel space-y-4 p-6">
-          <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-            <Upload className="h-4 w-4 text-indigo-300" />
+          <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+            <Upload className="h-4 w-4 text-ink" />
             Submit deliverable evidence
           </h2>
-          <p className="text-xs leading-relaxed text-slate-500">
+          <p className="text-xs leading-relaxed text-ink-3">
             Only the provider assigned to the chosen child order can upload evidence. Upload
             requires an authenticated wallet session (Ed25519 challenge signature).
           </p>
@@ -453,11 +453,11 @@ export default function EvidencePage() {
               id="ev-file"
               type="file"
               onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
-              className="input file:mr-3 file:rounded-md file:border-0 file:bg-slate-800 file:px-3 file:py-1.5 file:text-[11px] file:text-slate-200"
+              className="input file:mr-3 file:rounded-md file:border-0 file:bg-track file:px-3 file:py-1.5 file:text-xs file:text-ink"
             />
             {file && (
-              <p className="mt-2 flex items-center gap-2 text-[11px] text-slate-400">
-                <FileCheck2 className="h-3.5 w-3.5 text-emerald-400" />
+              <p className="mt-2 flex items-center gap-2 text-xs text-ink-2">
+                <FileCheck2 className="h-3.5 w-3.5 text-ok" />
                 {file.name} · {formatBytes(file.size)} · {file.type || "unknown type"}
               </p>
             )}
@@ -465,7 +465,7 @@ export default function EvidencePage() {
 
           {uploading && (
             <div className="space-y-1.5">
-              <div className="flex justify-between text-[11px] text-slate-400">
+              <div className="flex justify-between text-xs text-ink-2">
                 <span>Uploading &amp; hashing…</span>
                 <span className="font-mono">{uploadProgress}%</span>
               </div>
@@ -474,7 +474,7 @@ export default function EvidencePage() {
           )}
 
           {formError && (
-            <div role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+            <div role="alert" className="rounded-lg bg-bad-soft p-3 text-xs text-bad">
               {formError}
             </div>
           )}
@@ -492,8 +492,8 @@ export default function EvidencePage() {
         {/* Child evidence browser */}
         <section className="panel p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-              <FileCheck2 className="h-4 w-4 text-indigo-300" />
+            <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+              <FileCheck2 className="h-4 w-4 text-ink" />
               Version history by child order
             </h2>
             <select
@@ -512,7 +512,7 @@ export default function EvidencePage() {
           </div>
 
           {inspectChildId === null ? (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-ink-3">
               Select a child order to view its assurance stages, anchored hash and uploaded
               versions.
             </p>
@@ -520,19 +520,19 @@ export default function EvidencePage() {
             <LoadingSkeleton rows={2} height={64} />
           ) : childEvidence ? (
             <div className="space-y-4">
-              <div className="inset grid gap-2 p-4 text-[11.5px] sm:grid-cols-2">
+              <div className="inset grid gap-2 p-4 text-xs sm:grid-cols-2">
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">On-chain status</span>
+                  <span className="text-ink-3">On-chain status</span>
                   <StatusBadge status={childEvidence.onchainStatus ?? "UNKNOWN"} />
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Submission count</span>
-                  <span className="font-mono text-slate-200">
+                  <span className="text-ink-3">Submission count</span>
+                  <span className="font-mono text-ink">
                     {childEvidence.submissionCount}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 sm:col-span-2">
-                  <span className="text-slate-500">Anchored evidence hash</span>
+                  <span className="text-ink-3">Anchored evidence hash</span>
                   <HashChip hash={childEvidence.onchainEvidenceHash} />
                 </div>
               </div>
@@ -541,10 +541,10 @@ export default function EvidencePage() {
                 {childEvidence.assuranceStages.map((stage) => (
                   <div
                     key={stage.stage}
-                    className={`rounded-lg border px-2.5 py-2 text-[10.5px] ${
+                    className={`rounded-lg border px-2.5 py-2 text-xs ${
                       stage.completed
-                        ? "border-emerald-500/25 bg-emerald-500/[0.07] text-emerald-200"
-                        : "border-slate-800 bg-[#060911]/60 text-slate-500"
+                        ? "border-ok-line bg-ok-soft text-ok"
+                        : "border-line bg-inset text-ink-3"
                     }`}
                   >
                     {stage.completed ? "✓ " : "○ "}
@@ -554,26 +554,26 @@ export default function EvidencePage() {
               </div>
 
               {childEvidence.records.length === 0 ? (
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-ink-3">
                   No off-chain evidence files exist for this child yet.
                 </p>
               ) : (
                 <div className="space-y-2">
                   {childEvidence.records.map((rec) => (
-                    <div key={rec.id} className="inset p-3.5 text-[11.5px]">
+                    <div key={rec.id} className="inset p-3.5 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-medium text-slate-100">
-                          {rec.title} <span className="font-mono text-slate-500">v{rec.version}</span>
+                        <span className="font-medium text-ink">
+                          {rec.title} <span className="font-mono text-ink-3">v{rec.version}</span>
                         </span>
                         <StatusBadge status={rec.review_status} />
                       </div>
                       {rec.description && (
-                        <p className="mt-1 text-slate-400">{rec.description}</p>
+                        <p className="mt-1 text-ink-2">{rec.description}</p>
                       )}
-                      <p className="mt-1.5 font-mono text-[10.5px] break-all text-slate-500">
+                      <p className="mt-1.5 font-mono text-xs break-all text-ink-3">
                         {rec.sha256_hash}
                       </p>
-                      <p className="mt-1 text-[10.5px] text-slate-500">
+                      <p className="mt-1 text-xs text-ink-3">
                         {rec.original_filename} · {formatBytes(rec.file_size_bytes)} ·{" "}
                         {new Date(rec.created_at).toLocaleString()}
                       </p>
@@ -583,15 +583,15 @@ export default function EvidencePage() {
               )}
             </div>
           ) : (
-            <p className="text-xs text-slate-500">Evidence history is unavailable for this child.</p>
+            <p className="text-xs text-ink-3">Evidence history is unavailable for this child.</p>
           )}
         </section>
       </div>
 
       {/* Uploaded records */}
       <section className="panel p-6">
-        <h2 className="mb-4 flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-          <FileCheck2 className="h-4 w-4 text-indigo-300" />
+        <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+          <FileCheck2 className="h-4 w-4 text-ink" />
           Uploaded off-chain evidence ({records.length})
         </h2>
         {loading && records.length === 0 ? (
@@ -610,20 +610,20 @@ export default function EvidencePage() {
               >
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[13px] font-medium text-slate-100">{rec.title}</span>
+                    <span className="text-[13px] font-medium text-ink">{rec.title}</span>
                     <span className="chip">v{rec.version}</span>
-                    <span className="font-mono text-xs text-indigo-300">
+                    <span className="text-xs text-info">
                       Child #{rec.child_onchain_id}
                     </span>
                     <StatusBadge status={rec.review_status} />
                   </div>
-                  <p className="mono-hash text-slate-500">SHA-256: {rec.sha256_hash}</p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="mono-hash text-ink-3">SHA-256: {rec.sha256_hash}</p>
+                  <p className="text-xs text-ink-3">
                     {rec.original_filename} · {formatBytes(rec.file_size_bytes)} ·{" "}
                     {shortAddress(rec.submitted_by)} · {new Date(rec.created_at).toLocaleString()}
                   </p>
                   {rec.onchain_tx_hash && (
-                    <p className="text-[11px] text-emerald-300">
+                    <p className="text-xs text-ok">
                       On-chain record: <span className="font-mono">{shortAddress(rec.onchain_tx_hash)}</span>
                     </p>
                   )}
@@ -665,11 +665,11 @@ export default function EvidencePage() {
 
       {/* On-chain anchored hashes */}
       <section className="panel p-6">
-        <h2 className="mb-4 text-[15px] font-semibold tracking-tight text-slate-100">
+        <h2 className="mb-4 text-sm font-semibold tracking-tight text-ink">
           On-chain anchored evidence hashes ({anchoredChildren.length})
         </h2>
         {anchoredChildren.length === 0 ? (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-ink-3">
             No evidence hashes have been anchored to child orders yet.
           </p>
         ) : (
@@ -681,13 +681,13 @@ export default function EvidencePage() {
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono font-semibold text-slate-100">Child #{c.id}</span>
+                    <span className="font-semibold text-ink">Child #{c.id}</span>
                     <StatusBadge status={c.status} />
                     <AddressChip address={c.provider} label="provider" />
                   </div>
-                  <p className="mono-hash text-slate-400">{c.evidence_hash}</p>
+                  <p className="mono-hash text-ink-2">{c.evidence_hash}</p>
                 </div>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-xs text-ink-3">
                   Submission #{c.submission_count}
                 </span>
               </div>
@@ -703,7 +703,7 @@ export default function EvidencePage() {
         </Notice>
       )}
 
-      <div className="text-[11px] text-slate-500">
+      <div className="text-xs text-ink-3">
         Evidence versions are immutable once uploaded. Supersede an artifact by uploading a new
         version and anchoring the new hash.
       </div>
