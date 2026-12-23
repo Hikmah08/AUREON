@@ -45,12 +45,25 @@ if (!isServerless) {
   process.on("SIGTERM", shutdown);
 }
 
-try {
-  await fastify.listen({ port: config.PORT, host: config.HOST });
-  fastify.log.info(
-    `AUREON API listening on http://${config.HOST}:${config.PORT} (Docs: /docs)`,
-  );
-} catch (error) {
-  fastify.log.error(error);
-  process.exit(1);
+const listenPromise = fastify.listen({ port: config.PORT, host: config.HOST });
+
+if (isServerless) {
+  // Vercel's Node runtime captures fastify.server by stubbing
+  // http.Server#listen while importing this entrypoint. The stub returns
+  // without binding a port or emitting "listening", so Fastify's listen()
+  // promise never settles. Keeping the call unawaited lets module evaluation
+  // finish so Vercel can export the captured server as the function handler.
+  listenPromise.catch((error) => {
+    fastify.log.error(error, "Fastify startup failed");
+  });
+} else {
+  try {
+    await listenPromise;
+    fastify.log.info(
+      `AUREON API listening on http://${config.HOST}:${config.PORT} (Docs: /docs)`,
+    );
+  } catch (error) {
+    fastify.log.error(error);
+    process.exit(1);
+  }
 }
