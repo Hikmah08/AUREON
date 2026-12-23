@@ -128,9 +128,9 @@ export async function createWalletChallenge(walletAddress: string): Promise<Chal
 
 /**
  * Verifies a wallet signature over the challenge message.
- * Accepts both raw UTF-8 message signatures and SEP-53 signatures
- * ("Stellar Signed Message:\n" + message) used by Freighter/Varial, LOBSTR,
- * xBull and Hana wallets.
+ * SEP-53 (used by Varial/Freighter and other wallets) signs the SHA-256 hash
+ * of "Stellar Signed Message:\n" + UTF-8(message). For backward compatibility
+ * we also accept the legacy raw UTF-8 and unhashed-prefixed signatures.
  */
 export function verifyStellarSignature(
   walletAddress: string,
@@ -142,9 +142,14 @@ export function verifyStellarSignature(
     const sigBuffer = Buffer.from(signatureBase64, "base64");
     if (sigBuffer.length !== 64) return false;
     const rawBytes = Buffer.from(message, "utf8");
+    const sep53Prefixed = Buffer.concat([
+      Buffer.from(SEP53_PREFIX, "utf8"),
+      rawBytes,
+    ]);
+    const sep53Hash = crypto.createHash("sha256").update(sep53Prefixed).digest();
+    if (keypair.verify(sep53Hash, sigBuffer)) return true;
     if (keypair.verify(rawBytes, sigBuffer)) return true;
-    const sep53Bytes = Buffer.concat([Buffer.from(SEP53_PREFIX, "utf8"), rawBytes]);
-    return keypair.verify(sep53Bytes, sigBuffer);
+    return keypair.verify(sep53Prefixed, sigBuffer);
   } catch {
     return false;
   }

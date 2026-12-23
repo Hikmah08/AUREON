@@ -38,7 +38,7 @@ The response contains a nonce, challenge message, expiry and a zero-value challe
 
 **Option A — message signing (preferred; Freighter/Varial, LOBSTR, xBull, Hana, other SEP-53 wallets):**
 
-Sign the UTF-8 `message` bytes with the wallet private key and send the base64 signature. The API accepts both the raw message signature and the SEP-53 form (`"Stellar Signed Message:\n" + message`), which is what Freighter/Varial and LOBSTR actually sign.
+Sign the challenge `message` per SEP-53 (used by Freighter/Varial and other SEP-53 wallets): hash the UTF-8 bytes of `"Stellar Signed Message:\n" + message` with SHA-256, sign that 32-byte hash with Ed25519, and send the base64 signature. The API also accepts legacy raw UTF-8 and unhashed-prefixed message signatures for older wallets.
 
 ```ts
 const signatureBase64 = await wallet.signMessage(challenge.message);

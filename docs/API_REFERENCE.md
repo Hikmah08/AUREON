@@ -56,7 +56,7 @@ curl -X POST http://localhost:4000/api/auth/challenge \
   -d '{"walletAddress":"G..."}'
 ```
 
-`POST /api/auth/challenge` returns `walletAddress`, `nonce`, `message`, `expiresAt` and `transactionXdr` (a zero-value challenge transaction for wallets that cannot sign messages). `POST /api/auth/verify` accepts `{ walletAddress, nonce, signature }` (SEP-53 or raw message signature) **or** `{ walletAddress, nonce, signedXdr }` (the signed challenge transaction). Nonces are single-use and expire after 5 minutes.
+`POST /api/auth/challenge` returns `walletAddress`, `nonce`, `message`, `expiresAt` and `transactionXdr` (a zero-value challenge transaction for wallets that cannot sign messages). `POST /api/auth/verify` accepts `{ walletAddress, nonce, signature }` (SEP-53 hashed message signature, with legacy raw/prefixed compatibility) **or** `{ walletAddress, nonce, signedXdr }` (the signed challenge transaction). Nonces are single-use and expire after 5 minutes.
 
 ## Overview and Parent Orders
 

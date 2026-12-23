@@ -92,23 +92,29 @@ describe("Stellar wallet challenge authentication", () => {
     const challenge = await createWalletChallenge(kp.publicKey());
     assert.ok(challenge.transactionXdr.length > 0);
 
-    const sep53Payload = Buffer.concat([
-      Buffer.from("Stellar Signed Message:\n", "utf8"),
-      Buffer.from(challenge.message, "utf8"),
-    ]);
-    const sep53Signature = Buffer.from(kp.sign(sep53Payload)).toString("base64");
+    const sep53Signature = Buffer.from(
+      kp.signMessage(challenge.message),
+    ).toString("base64");
 
     assert.equal(
       verifyStellarSignature(kp.publicKey(), challenge.message, sep53Signature),
       true,
     );
 
-    // A signature over unrelated bytes must still be rejected.
-    const wrongPayload = Buffer.concat([
-      Buffer.from("Stellar Signed Message:\n", "utf8"),
-      Buffer.from(`${challenge.message}-tampered`, "utf8"),
-    ]);
-    const wrongSignature = Buffer.from(kp.sign(wrongPayload)).toString("base64");
+    // A signature from another key must still be rejected.
+    const other = Keypair.random();
+    const otherSignature = Buffer.from(
+      other.signMessage(challenge.message),
+    ).toString("base64");
+    assert.equal(
+      verifyStellarSignature(kp.publicKey(), challenge.message, otherSignature),
+      false,
+    );
+
+    // A signature over tampered message bytes must still be rejected.
+    const wrongSignature = Buffer.from(
+      kp.signMessage(`${challenge.message}-tampered`),
+    ).toString("base64");
     assert.equal(
       verifyStellarSignature(kp.publicKey(), challenge.message, wrongSignature),
       false,
@@ -120,6 +126,51 @@ describe("Stellar wallet challenge authentication", () => {
       signature: sep53Signature,
     });
     assert.equal(verifySessionToken(session.token).sub, kp.publicKey());
+
+    // Replay of the same SEP-53 signature must fail.
+    await assert.rejects(() =>
+      verifyWalletChallengeAndIssueToken({
+        walletAddress: kp.publicKey(),
+        nonce: challenge.nonce,
+        signature: sep53Signature,
+      }),
+    );
+  });
+
+  it("matches the official SEP-53 test vector used by Varial/Freighter", () => {
+    const address = "GBXFXNDLV4LSWA4VB7YIL5GBD7BVNR22SGBTDKMO2SBZZHDXSKZYCP7L";
+    const signature =
+      "fO5dbYhXUhBMhe6kId/cuVq/AfEnHRHEvsP8vXh03M1uLpi5e46yO2Q8rEBzu3feXQewcQE5GArp88u6ePK6BA==";
+    assert.equal(verifyStellarSignature(address, "Hello, World!", signature), true);
+    assert.equal(verifyStellarSignature(address, "Hello, Varial!", signature), false);
+  });
+
+  it("keeps legacy raw and unhashed-prefixed signatures accepted for older wallets", async () => {
+    const kp = Keypair.random();
+    const challenge = await createWalletChallenge(kp.publicKey());
+    const rawBytes = Buffer.from(challenge.message, "utf8");
+    const legacyPrefixBytes = Buffer.concat([
+      Buffer.from("Stellar Signed Message:\n", "utf8"),
+      rawBytes,
+    ]);
+
+    const rawSignature = Buffer.from(kp.sign(rawBytes)).toString("base64");
+    const legacyPrefixSignature = Buffer.from(kp.sign(legacyPrefixBytes)).toString(
+      "base64",
+    );
+
+    assert.equal(
+      verifyStellarSignature(kp.publicKey(), challenge.message, rawSignature),
+      true,
+    );
+    assert.equal(
+      verifyStellarSignature(
+        kp.publicKey(),
+        challenge.message,
+        legacyPrefixSignature,
+      ),
+      true,
+    );
   });
 
   it("authenticates wallets without message signing via a signed challenge transaction", async () => {

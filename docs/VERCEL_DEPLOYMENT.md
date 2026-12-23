@@ -154,7 +154,7 @@ Users pick a wallet from the picker (`Connect Wallet` → wallet dialog), can op
 
 Authentication supports:
 
-1. **SEP-53 message signing** (Freighter/Varial, LOBSTR, xBull, Hana) — the wallet signs the challenge message; the API verifies both raw UTF-8 and `Stellar Signed Message:\n`-prefixed signatures.
+1. **SEP-53 message signing** (Freighter/Varial, LOBSTR, xBull, Hana) — the wallet signs the SHA-256 hash of `"Stellar Signed Message:\n"` + the challenge message; the API verifies SEP-53 signatures plus legacy raw UTF-8 and unhashed-prefixed signatures.
 2. **Signed challenge transaction fallback** — wallets that cannot sign arbitrary messages (Albedo, Rabet) sign a zero-value Stellar transaction containing the nonce and expiry instead; the API verifies the transaction structure and signature.
 
 All wallets are browser-side only; no seed phrases or keys ever reach AUREON servers.
