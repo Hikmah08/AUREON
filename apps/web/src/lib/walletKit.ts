@@ -26,7 +26,7 @@ interface WalletMeta {
 const WALLET_META: Record<string, WalletMeta> = {
   varial: {
     name: "Freighter / Varial",
-    description: "Freighter browser extension (now powered by the Varial SDK).",
+    description: "Varial browser extension (formerly Freighter).",
     kind: "extension",
   },
   lobstr: {
@@ -222,6 +222,18 @@ export async function connectWalletWithKit(walletId: string): Promise<WalletConn
   }
   const { kit } = await loadKit();
   kit.setWallet(walletId);
+
+  // Varial (formerly Freighter) exposes an explicit permission flow:
+  // isConnected() -> requestAccess() -> public key. requestAccess() can return
+  // a valid address directly, while getAddress() only reads an already-granted
+  // permission and returns an empty string otherwise. Connect through the SDK
+  // so we never call getAddress() before authorization or discard the address
+  // returned by an approved requestAccess().
+  if (walletId === "varial") {
+    const varialSdk = await import("@stellar/varial-sdk");
+    return connectVarialWallet(varialSdk);
+  }
+
   const { address } = await kit.fetchAddress();
   if (!address) {
     throw new Error("Wallet did not return a public key.");
@@ -244,6 +256,91 @@ export async function connectWalletWithKit(walletId: string): Promise<WalletConn
     address,
     walletId,
     walletName: walletDisplayName(walletId),
+    network,
+    networkPassphrase,
+  };
+}
+
+export interface VarialProvider {
+  isConnected(): Promise<{ isConnected: boolean; error?: unknown }>;
+  requestAccess(): Promise<{ address: string; error?: unknown }>;
+  getNetwork(): Promise<{
+    network: string;
+    networkPassphrase: string;
+    error?: unknown;
+  }>;
+}
+
+const STELLAR_PUBLIC_KEY_PATTERN = /^G[A-Z2-7]{55}$/;
+
+function describeVarialError(error: unknown, stage: "connect" | "access"): string {
+  const message = formatWalletError(error);
+  if (/lock|unlock|password/i.test(message)) {
+    return "Varial is locked. Unlock the Varial extension and approve the connection request, then try again.";
+  }
+  if (/reject|denied|declin|cancel|closed|dismiss|refus|not approve|not allowed|unauthori[sz]ed|permission/i.test(message)) {
+    return "Varial access request was rejected. Approve the connection request in Varial to connect AUREON.";
+  }
+  if (/unable to send message|receiving end does not exist|context invalidated/i.test(message)) {
+    return "Varial is installed but the extension connection is unavailable. Reload this page (or reload Varial) and try again.";
+  }
+  return stage === "access"
+    ? `Varial access request failed: ${message}`
+    : `Unable to connect to Varial: ${message}`;
+}
+
+export async function connectVarialWallet(sdk: VarialProvider): Promise<WalletConnection> {
+  let connected;
+  try {
+    connected = await sdk.isConnected();
+  } catch (error) {
+    throw new Error(describeVarialError(error, "connect"));
+  }
+  if (connected.error) {
+    throw new Error(describeVarialError(connected.error, "connect"));
+  }
+  if (!connected.isConnected) {
+    throw new Error(
+      "Varial was not detected in this browser. Install the Varial extension, unlock it, then reload the page.",
+    );
+  }
+
+  let access;
+  try {
+    access = await sdk.requestAccess();
+  } catch (error) {
+    throw new Error(describeVarialError(error, "access"));
+  }
+  if (access.error) {
+    throw new Error(describeVarialError(access.error, "access"));
+  }
+  const address = typeof access.address === "string" ? access.address.trim() : "";
+  if (!address) {
+    throw new Error(
+      "Varial did not grant access. Unlock the Varial extension and approve the connection request, then try again.",
+    );
+  }
+  if (!STELLAR_PUBLIC_KEY_PATTERN.test(address)) {
+    throw new Error("Varial returned an invalid public address.");
+  }
+
+  let network: string | null = null;
+  let networkPassphrase: string | null = null;
+  try {
+    const details = await sdk.getNetwork();
+    if (!details.error) {
+      if (details.network) network = details.network;
+      if (details.networkPassphrase) networkPassphrase = details.networkPassphrase;
+    }
+  } catch {
+    // Network metadata is optional; signing still uses the expected passphrase.
+  }
+
+  storeWalletId("varial");
+  return {
+    address,
+    walletId: "varial",
+    walletName: walletDisplayName("varial"),
     network,
     networkPassphrase,
   };

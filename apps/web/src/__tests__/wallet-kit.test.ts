@@ -2,12 +2,46 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_WALLET_ID,
+  connectVarialWallet,
   formatWalletError,
   isSupportedWalletId,
   isUnsupportedSignMessageError,
   toSignatureBase64,
   walletDisplayName,
 } from "../lib/walletKit.ts";
+
+const VALID_STELLAR_ADDRESS = `G${"A".repeat(55)}`;
+
+function createVarialSdk(overrides: {
+  isConnected?: () => Promise<{ isConnected: boolean; error?: unknown }>;
+  requestAccess?: () => Promise<{ address: string; error?: unknown }>;
+  getNetwork?: () => Promise<{ network: string; networkPassphrase: string; error?: unknown }>;
+} = {}) {
+  const calls: string[] = [];
+  const sdk = {
+    isConnected: async () => {
+      calls.push("isConnected");
+      return { isConnected: true };
+    },
+    requestAccess: async () => {
+      calls.push("requestAccess");
+      return { address: VALID_STELLAR_ADDRESS };
+    },
+    getNetwork: async () => {
+      calls.push("getNetwork");
+      return {
+        network: "TESTNET",
+        networkPassphrase: "Test SDF Network ; September 2015",
+      };
+    },
+    getAddress: async () => {
+      calls.push("getAddress");
+      return { address: VALID_STELLAR_ADDRESS };
+    },
+    ...overrides,
+  };
+  return { calls, sdk };
+}
 
 describe("Multi-wallet kit helpers", () => {
   it("supports the required Stellar wallets with display names", () => {
@@ -61,5 +95,102 @@ describe("Multi-wallet kit helpers", () => {
       Buffer.from(bytes).toString("base64"),
     );
     assert.equal(toSignatureBase64(null), "");
+  });
+
+  it("connects Varial by explicitly requesting access and never calling getAddress", async () => {
+    const { calls, sdk } = createVarialSdk();
+    const connection = await connectVarialWallet(sdk);
+
+    assert.deepEqual(calls, ["isConnected", "requestAccess", "getNetwork"]);
+    assert.equal(connection.address, VALID_STELLAR_ADDRESS);
+    assert.equal(connection.walletId, "varial");
+    assert.equal(connection.walletName, "Freighter / Varial");
+    assert.equal(connection.network, "TESTNET");
+    assert.equal(connection.networkPassphrase, "Test SDF Network ; September 2015");
+  });
+
+  it("rejects gracefully when the Varial extension is not installed", async () => {
+    const calls: string[] = [];
+    const sdk = createVarialSdk({
+      isConnected: async () => {
+        calls.push("isConnected");
+        return { isConnected: false };
+      },
+      requestAccess: async () => {
+        calls.push("requestAccess");
+        return { address: VALID_STELLAR_ADDRESS };
+      },
+    }).sdk;
+
+    await assert.rejects(() => connectVarialWallet(sdk), /Varial was not detected/i);
+    assert.deepEqual(calls, ["isConnected"]);
+  });
+
+  it("reports a rejected Varial permission request without calling getAddress", async () => {
+    let requestAccessCalls = 0;
+    const varial = createVarialSdk({
+      requestAccess: async () => {
+        requestAccessCalls += 1;
+        return {
+          address: "",
+          error: { code: 1, message: "User rejected the access request" },
+        };
+      },
+    });
+
+    await assert.rejects(
+      () => connectVarialWallet(varial.sdk),
+      /access request was rejected/i,
+    );
+    assert.equal(requestAccessCalls, 1);
+    assert.ok(!varial.calls.includes("getAddress"));
+    assert.ok(!varial.calls.includes("getNetwork"));
+  });
+
+  it("handles a locked Varial wallet that returns an empty address without an error", async () => {
+    const sdk = createVarialSdk({
+      requestAccess: async () => ({ address: "" }),
+    });
+
+    await assert.rejects(
+      () => connectVarialWallet(sdk.sdk),
+      /did not grant access.*Unlock/i,
+    );
+    assert.ok(!sdk.calls.includes("getAddress"));
+  });
+
+  it("handles Varial locked-wallet errors with a clear message", async () => {
+    const sdk = createVarialSdk({
+      requestAccess: async () => ({
+        address: "",
+        error: { code: 1, message: "Wallet is locked" },
+      }),
+    });
+
+    await assert.rejects(() => connectVarialWallet(sdk.sdk), /Varial is locked/i);
+    assert.ok(!sdk.calls.includes("getAddress"));
+  });
+
+  it("handles a stale Varial extension bridge without attempting a connection", async () => {
+    const calls: string[] = [];
+    const sdk = createVarialSdk({
+      isConnected: async () => {
+        calls.push("isConnected");
+        return {
+          isConnected: false,
+          error: { message: "Unable to send message to extension" },
+        };
+      },
+      requestAccess: async () => {
+        calls.push("requestAccess");
+        return { address: VALID_STELLAR_ADDRESS };
+      },
+    }).sdk;
+
+    await assert.rejects(
+      () => connectVarialWallet(sdk),
+      /extension connection is unavailable.*Reload/i,
+    );
+    assert.deepEqual(calls, ["isConnected"]);
   });
 });
