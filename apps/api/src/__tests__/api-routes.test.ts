@@ -1,8 +1,11 @@
 import { describe, it, after } from "node:test";
 import assert from "node:assert/strict";
+import { rootCertificates } from "node:tls";
 import { Keypair } from "@stellar/stellar-sdk";
+import pg from "pg";
 import { buildApp } from "../application.js";
 import { resetConfigCache } from "../config/env.js";
+import { buildDatabasePoolConfig } from "../db/pool.js";
 import { signSessionToken } from "../services/auth.js";
 import { isDatabaseConnectionError } from "../utils/errors.js";
 
@@ -252,6 +255,9 @@ describe("REST API surface & security checks", () => {
       /EVIDENCE_STORAGE_BACKEND=s3 is required on Vercel/,
     );
 
+    const validCa = (rootCertificates[0] ?? "").trim();
+    assert.ok(validCa.startsWith("-----BEGIN CERTIFICATE-----"));
+
     const parsed = loadConfig({
       ...base,
       EVIDENCE_STORAGE_BACKEND: "s3",
@@ -260,10 +266,130 @@ describe("REST API surface & security checks", () => {
       S3_ACCESS_KEY_ID: "key",
       S3_SECRET_ACCESS_KEY: "secret",
       CRON_SECRET: "cron-secret-value-123456",
-      DATABASE_CA_CERT: "-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE-----",
+      DATABASE_SSL: "true",
+      DATABASE_CA_CERT: validCa.replace(/\n/g, "\\n"),
     });
     assert.equal(parsed.EVIDENCE_STORAGE_BACKEND, "s3");
     assert.equal(parsed.CRON_SECRET, "cron-secret-value-123456");
-    assert.ok(parsed.databaseCaCert?.includes("\nabc\n"));
+    assert.equal(parsed.databaseCaCert, `${validCa}\n`);
+  });
+
+  it("normalizes DATABASE_CA_CERT from multiline, escaped, quoted and BOM env values", async () => {
+    const { loadConfig } = await import("../config/env.js");
+    const ca = (rootCertificates[0] ?? "").trim();
+    assert.ok(ca.startsWith("-----BEGIN CERTIFICATE-----"));
+    const base = {
+      NODE_ENV: "production",
+      AUTH_TOKEN_SECRET: "x".repeat(40),
+      CORS_ORIGINS: "https://app.aureon.example",
+      DATABASE_URL: "postgresql://user:pass@db.example.com:6543/postgres",
+      DATABASE_SSL: "true",
+      DATABASE_SSL_REJECT_UNAUTHORIZED: "true",
+      EVIDENCE_REQUIRE_AUTH: "true",
+    };
+
+    assert.equal(
+      loadConfig({ ...base, DATABASE_CA_CERT: `"${ca.replace(/\n/g, "\\n")}"` })
+        .databaseCaCert,
+      `${ca}\n`,
+    );
+    assert.equal(
+      loadConfig({ ...base, DATABASE_CA_CERT: ca.replace(/\n/g, "\r\n") })
+        .databaseCaCert,
+      `${ca}\n`,
+    );
+    assert.equal(
+      loadConfig({ ...base, DATABASE_CA_CERT: `\uFEFF${ca}\n` }).databaseCaCert,
+      `${ca}\n`,
+    );
+  });
+
+  it("rejects invalid DATABASE_CA_CERT and TLS settings that ignore it", async () => {
+    const { loadConfig } = await import("../config/env.js");
+    const ca = (rootCertificates[0] ?? "").trim();
+    assert.ok(ca.startsWith("-----BEGIN CERTIFICATE-----"));
+    const base = {
+      NODE_ENV: "production",
+      AUTH_TOKEN_SECRET: "x".repeat(40),
+      CORS_ORIGINS: "https://app.aureon.example",
+      DATABASE_URL: "postgresql://user:pass@db.example.com:6543/postgres",
+      DATABASE_SSL: "true",
+      DATABASE_SSL_REJECT_UNAUTHORIZED: "true",
+      EVIDENCE_REQUIRE_AUTH: "true",
+    };
+
+    assert.throws(
+      () => loadConfig({ ...base, DATABASE_CA_CERT: "not-a-certificate" }),
+      /DATABASE_CA_CERT must contain/,
+    );
+    assert.throws(
+      () =>
+        loadConfig({
+          ...base,
+          DATABASE_CA_CERT:
+            "-----BEGIN CERTIFICATE-----\ninvalid\n-----END CERTIFICATE-----",
+        }),
+      /DATABASE_CA_CERT contains an invalid X\.509 certificate/,
+    );
+    assert.throws(
+      () =>
+        loadConfig({
+          ...base,
+          DATABASE_SSL: "false",
+          DATABASE_CA_CERT: ca,
+        }),
+      /DATABASE_CA_CERT requires DATABASE_SSL=true/,
+    );
+    assert.throws(
+      () =>
+        loadConfig({
+          ...base,
+          DATABASE_SSL_REJECT_UNAUTHORIZED: "false",
+          DATABASE_CA_CERT: ca,
+        }),
+      /DATABASE_CA_CERT requires DATABASE_SSL_REJECT_UNAUTHORIZED=true/,
+    );
+  });
+
+  it("applies the CA and strict TLS to pg even when DATABASE_URL contains sslmode/ssl params", async () => {
+    const { loadConfig } = await import("../config/env.js");
+    const ca = (rootCertificates[0] ?? "").trim();
+    assert.ok(ca.startsWith("-----BEGIN CERTIFICATE-----"));
+    const parsed = loadConfig({
+      NODE_ENV: "production",
+      AUTH_TOKEN_SECRET: "x".repeat(40),
+      CORS_ORIGINS: "https://app.aureon.example",
+      DATABASE_URL:
+        "postgresql://user:pass@db.example.com:6543/postgres?sslmode=require&ssl=true&application_name=aureon",
+      DATABASE_SSL: "true",
+      DATABASE_SSL_REJECT_UNAUTHORIZED: "true",
+      DATABASE_CA_CERT: ca.replace(/\n/g, "\\n"),
+      EVIDENCE_REQUIRE_AUTH: "true",
+    });
+
+    const poolConfig = buildDatabasePoolConfig(parsed);
+    const url = new URL(String(poolConfig.connectionString));
+    assert.equal(url.searchParams.has("sslmode"), false);
+    assert.equal(url.searchParams.has("ssl"), false);
+    assert.equal(url.searchParams.get("application_name"), "aureon");
+
+    const poolSsl = poolConfig.ssl as
+      | { rejectUnauthorized?: boolean; ca?: string }
+      | undefined;
+    assert.equal(poolSsl?.rejectUnauthorized, true);
+    assert.equal(poolSsl?.ca, `${ca}\n`);
+
+    const client = new pg.Client(poolConfig);
+    const connectionParameters = (
+      client as unknown as {
+        connectionParameters: {
+          ssl?: { rejectUnauthorized?: boolean; ca?: string } | false;
+        };
+      }
+    ).connectionParameters;
+    const resolvedSsl = connectionParameters.ssl;
+    assert.ok(resolvedSsl && typeof resolvedSsl === "object");
+    assert.equal(resolvedSsl.rejectUnauthorized, true);
+    assert.equal(resolvedSsl.ca, `${ca}\n`);
   });
 });

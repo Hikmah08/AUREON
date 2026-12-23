@@ -59,8 +59,8 @@ All of these are validated at startup by `apps/api/src/config/env.ts`. Invalid p
 | `AUTH_TOKEN_SECRET` | random string ≥ 32 chars | HMAC key for bearer session tokens (not a Stellar key) |
 | `DATABASE_URL` | Supabase **transaction pooler** URI (port `6543`) | See `docs/SUPABASE_SETUP.md` |
 | `DATABASE_SSL` | `true` | Supabase requires TLS |
-| `DATABASE_SSL_REJECT_UNAUTHORIZED` | `true` | Keep verification on; supply `DATABASE_CA_CERT` if needed |
-| `DATABASE_CA_CERT` | Supabase CA certificate PEM (optional) | `\n` escapes are supported |
+| `DATABASE_SSL_REJECT_UNAUTHORIZED` | `true` | Keep certificate verification on; required when `DATABASE_CA_CERT` is set |
+| `DATABASE_CA_CERT` | Supabase `prod-ca-2021.crt` PEM | Required for Supabase's private CA; multiline PEM or literal `\n` escapes both work. `sslmode`/`ssl` query params in `DATABASE_URL` are ignored so this CA is always applied. |
 | `DATABASE_POOL_MAX` | `5` | Keep small for serverless + Supabase pooler |
 | `REDIS_URL` | `rediss://default:<password>@<upstash-host>:6379` | Optional/preferred. When set, Upstash Redis stores rate-limit counters and startup fails fast if Redis is unreachable. When omitted, production uses the shared PostgreSQL `rate_limit_buckets` store (fail closed on DB errors). |
 | `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` | `120` / `60000` | Per-IP limits backed by Redis or the PostgreSQL fallback |

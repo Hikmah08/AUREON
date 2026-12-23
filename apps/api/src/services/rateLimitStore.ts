@@ -1,5 +1,7 @@
 import { dbQuery } from "../db/pool.js";
 
+// Rate-limit counters use the shared API PostgreSQL pool (via dbQuery), so the
+// same DATABASE_SSL / DATABASE_CA_CERT TLS configuration applies here.
 interface RateLimitState {
   current: number;
   ttl: number;

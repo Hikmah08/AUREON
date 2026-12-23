@@ -1,3 +1,4 @@
+import { X509Certificate } from "node:crypto";
 import { z } from "zod";
 
 const DEFAULT_CONTRACT_ID =
@@ -175,6 +176,45 @@ export type AppConfig = z.infer<typeof envSchema> & {
 
 let cachedConfig: AppConfig | null = null;
 
+function normalizeDatabaseCaCert(raw: string | undefined): string | null {
+  if (raw === undefined) return null;
+  let value = raw.trim();
+  if (!value) return null;
+
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+
+  // Accept real multiline PEM values as well as single-line Vercel env
+  // values that use literal "\n" escapes, CRLF line endings, or a UTF-8 BOM.
+  value = value.replace(/\\r\\n|\\n|\\r/g, "\n").replace(/\r\n?/g, "\n").trim();
+  if (!value) return null;
+
+  const blocks = value.match(
+    /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g,
+  );
+  if (!blocks || blocks.length === 0) {
+    throw new Error(
+      "DATABASE_CA_CERT must contain a PEM encoded X.509 certificate (BEGIN CERTIFICATE ... END CERTIFICATE).",
+    );
+  }
+
+  const normalizedBlocks = blocks.map((block) => {
+    const normalized = block.replace(/\r\n?/g, "\n").trim();
+    try {
+      new X509Certificate(normalized);
+    } catch {
+      throw new Error("DATABASE_CA_CERT contains an invalid X.509 certificate.");
+    }
+    return normalized;
+  });
+
+  return `${normalizedBlocks.join("\n")}\n`;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = envSchema.safeParse(env);
   if (!parsed.success) {
@@ -185,6 +225,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
 
   const data = parsed.data;
+  const databaseCaCert = normalizeDatabaseCaCert(data.DATABASE_CA_CERT);
+  if (databaseCaCert) {
+    if (!data.DATABASE_SSL) {
+      throw new Error("DATABASE_CA_CERT requires DATABASE_SSL=true.");
+    }
+    if (!data.DATABASE_SSL_REJECT_UNAUTHORIZED) {
+      throw new Error(
+        "DATABASE_CA_CERT requires DATABASE_SSL_REJECT_UNAUTHORIZED=true.",
+      );
+    }
+  }
+
   if (data.NODE_ENV === "production") {
     if (!data.AUTH_TOKEN_SECRET || data.AUTH_TOKEN_SECRET.length < 32) {
       throw new Error(
@@ -270,9 +322,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     corsOrigins,
     disputeResolvers,
     transactionReconcilerAddresses,
-    databaseCaCert: data.DATABASE_CA_CERT
-      ? data.DATABASE_CA_CERT.replace(/\\n/g, "\n")
-      : null,
+    databaseCaCert,
     allowHttpRpc: data.STELLAR_RPC_URL.startsWith("http://"),
   };
 }

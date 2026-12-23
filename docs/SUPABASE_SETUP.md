@@ -40,15 +40,19 @@ Example connection strings:
 
 ```dotenv
 # Transaction pooler (serverless API)
+# Query params such as ?sslmode=require in DATABASE_URL are ignored in favor of
+# the explicit TLS configuration below so the CA is always applied.
 DATABASE_URL=postgresql://postgres.<project-ref>:<db-password>@aws-0-<region>.pooler.supabase.com:6543/postgres
 DATABASE_SSL=true
 DATABASE_SSL_REJECT_UNAUTHORIZED=true
-# Optional but recommended: paste the PEM certificate (literal \n escapes allowed)
+# Required for Supabase's private root CA (prod-ca-2021.crt). Paste the PEM as
+# multiline text or as a single line with literal \n escapes. Surrounding quotes
+# are optional and CRLF/BOM are normalized.
 DATABASE_CA_CERT="-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----"
 DATABASE_POOL_MAX=5
 ```
 
-`apps/api/src/config/env.ts` validates these values, and `apps/api/src/db/pool.ts` builds the `pg` TLS configuration (`rejectUnauthorized` + optional `ca`).
+`apps/api/src/config/env.ts` normalizes and validates `DATABASE_CA_CERT` as X.509 PEM, and rejects a CA with `DATABASE_SSL=false` or `DATABASE_SSL_REJECT_UNAUTHORIZED=false`. `apps/api/src/db/pool.ts` builds the single `pg` pool TLS configuration (`rejectUnauthorized` + `ca`) used by every PostgreSQL query, including the production rate limiter's `rate_limit_buckets` store, repositories, transactions and migrations.
 
 ## 2. Apply the existing migrations (safe, non-destructive)
 

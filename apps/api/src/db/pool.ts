@@ -1,10 +1,58 @@
 import pg from "pg";
-import { getConfig } from "../config/env.js";
+import { getConfig, type AppConfig } from "../config/env.js";
 import { ServiceUnavailableError } from "../utils/errors.js";
 
 const { Pool } = pg;
 
 let pool: pg.Pool | null = null;
+
+/**
+ * node-postgres applies SSL-related query parameters from `connectionString`
+ * over explicit Pool options. Strip them so the explicit TLS configuration
+ * (including DATABASE_CA_CERT and rejectUnauthorized) always wins.
+ */
+function stripDatabaseUrlSslParams(connectionString: string): string {
+  if (!/^postgres(?:ql)?:\/\//i.test(connectionString)) return connectionString;
+
+  let url: URL;
+  try {
+    url = new URL(connectionString);
+  } catch {
+    return connectionString;
+  }
+
+  const sslParamKeys = Array.from(new Set(url.searchParams.keys())).filter(
+    (key) => key.toLowerCase().startsWith("ssl") || key.toLowerCase() === "uselibpqcompat",
+  );
+  if (sslParamKeys.length === 0) return connectionString;
+
+  for (const key of sslParamKeys) {
+    url.searchParams.delete(key);
+  }
+  return url.toString();
+}
+
+export function buildDatabasePoolConfig(config: AppConfig): pg.PoolConfig {
+  if (!config.DATABASE_URL || !config.DATABASE_URL.trim()) {
+    throw new ServiceUnavailableError(
+      "PostgreSQL database is not configured (DATABASE_URL is unset).",
+      "DATABASE_NOT_CONFIGURED",
+    );
+  }
+
+  return {
+    connectionString: stripDatabaseUrlSslParams(config.DATABASE_URL),
+    max: config.DATABASE_POOL_MAX,
+    ssl: config.DATABASE_SSL
+      ? {
+          rejectUnauthorized: config.DATABASE_SSL_REJECT_UNAUTHORIZED,
+          ...(config.databaseCaCert ? { ca: config.databaseCaCert } : {}),
+        }
+      : false,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 15_000,
+  };
+}
 
 export function isDatabaseConfigured(): boolean {
   const url = getConfig().DATABASE_URL;
@@ -20,19 +68,7 @@ export function getPool(): pg.Pool {
   }
 
   if (!pool) {
-    const config = getConfig();
-    pool = new Pool({
-      connectionString: config.DATABASE_URL,
-      max: config.DATABASE_POOL_MAX,
-      ssl: config.DATABASE_SSL
-        ? {
-            rejectUnauthorized: config.DATABASE_SSL_REJECT_UNAUTHORIZED,
-            ...(config.databaseCaCert ? { ca: config.databaseCaCert } : {}),
-          }
-        : undefined,
-      idleTimeoutMillis: 30_000,
-      connectionTimeoutMillis: 15_000,
-    });
+    pool = new Pool(buildDatabasePoolConfig(getConfig()));
   }
 
   return pool;
