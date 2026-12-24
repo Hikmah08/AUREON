@@ -640,3 +640,81 @@ fn disputed_work_cannot_be_settled_or_cancelled() {
     assert_eq!(client.get_parent(&parent).open_child_count, 1);
 }
 
+// ============================================================
+// ESCROW ISOLATION — ONE PARENT CANNOT SPEND ANOTHER'S FUNDS
+// ============================================================
+
+// Funds a second parent in the same contract, then refunds it in full.
+fn setup_refunded_second_parent(env: &Env, id: &Address, token_id: &Address) -> (u64, Address) {
+    let client = AureonEngineClient::new(env, id);
+    let attacker = Address::generate(env);
+    StellarAssetClient::new(env, token_id).mint(&attacker, &TOTAL);
+
+    let parent = client.create_parent(&attacker, &attacker, &TOTAL);
+    client.fund_parent(&parent, token_id, &TOTAL);
+    client.refund_parent(&parent);
+    (parent, attacker)
+}
+
+#[test]
+fn refunded_parent_cannot_create_child() {
+    let (env, id, _, _, _, _, _, token_id) = setup_funded_child();
+    let (parent, attacker) = setup_refunded_second_parent(&env, &id, &token_id);
+    let client = AureonEngineClient::new(&env, &id);
+
+    assert_eq!(
+        client.try_create_child(&parent, &attacker, &TOTAL),
+        Err(Ok(ContractError::InsufficientEscrow))
+    );
+    assert_eq!(TokenClient::new(&env, &token_id).balance(&id), TOTAL);
+
+    // The refunded parent can still be closed normally.
+    client.close_parent(&parent);
+}
+
+#[test]
+fn partially_settled_then_refunded_parent_cannot_create_child() {
+    let (env, id, parent, child, provider, _, _, _) = setup_funded_child();
+    prepare_accepted(&env, &id, child);
+    let client = AureonEngineClient::new(&env, &id);
+    client.settle_child(&child);
+    client.refund_parent(&parent);
+
+    assert_eq!(
+        client.try_create_child(&parent, &provider, &1),
+        Err(Ok(ContractError::InsufficientEscrow))
+    );
+}
+
+#[test]
+fn settlement_cannot_exceed_parents_own_escrow() {
+    let (env, id, victim_parent, victim_child, provider, _, _, token_id) = setup_funded_child();
+    let (parent, attacker) = setup_refunded_second_parent(&env, &id, &token_id);
+    let client = AureonEngineClient::new(&env, &id);
+    let token = TokenClient::new(&env, &token_id);
+
+    // Move an accepted child under the refunded parent directly in storage, to
+    // exercise the settlement guard independently of the create_child guard.
+    prepare_accepted(&env, &id, victim_child);
+    let original = client.get_child(&victim_child);
+    env.as_contract(&id, || {
+        let mut forged = original.clone();
+        forged.parent_id = parent;
+        forged.provider = attacker.clone();
+        env.storage().persistent().set(&DataKey::Child(victim_child), &forged);
+    });
+
+    assert_eq!(
+        client.try_settle_child(&victim_child),
+        Err(Ok(ContractError::InsufficientEscrow))
+    );
+    assert_eq!(token.balance(&id), TOTAL);
+
+    // The honest parent can still settle from its own escrow.
+    env.as_contract(&id, || {
+        env.storage().persistent().set(&DataKey::Child(victim_child), &original);
+    });
+    client.settle_child(&victim_child);
+    assert_eq!(token.balance(&provider), CHILD_BUDGET);
+    assert_eq!(client.get_parent(&victim_parent).settled_amount, CHILD_BUDGET);
+}

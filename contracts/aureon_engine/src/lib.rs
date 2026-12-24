@@ -28,6 +28,7 @@ pub enum ContractError {
     NothingToRefund = 13,
     InvalidDisputeReason = 14,
     DisputeAlreadyResolved = 15,
+    InsufficientEscrow = 16,
 }
 
 #[contracttype]
@@ -148,6 +149,10 @@ impl AureonEngine {
         }
         if budget <= 0 {
             return Err(ContractError::InvalidAmount);
+        }
+        // A refund returns all remaining escrow, so nothing is left to back new work.
+        if parent.refunded_amount != 0 {
+            return Err(ContractError::InsufficientEscrow);
         }
 
         let new_allocation = parent
@@ -378,6 +383,12 @@ impl AureonEngine {
         let token = TokenClient::new(&env, &token_address);
         let amount = child.budget;
 
+        // The contract pools every parent's tokens in one balance, so a payout must
+        // never exceed what this parent itself still holds in escrow.
+        if amount > Self::remaining_escrow(&parent)? {
+            return Err(ContractError::InsufficientEscrow);
+        }
+
         token.transfer(
             &env.current_contract_address(),
             &child.provider,
@@ -438,11 +449,7 @@ impl AureonEngine {
             return Err(ContractError::OpenChildrenRemain);
         }
 
-        let remaining = parent
-            .funded_amount
-            .checked_sub(parent.settled_amount)
-            .and_then(|v| v.checked_sub(parent.refunded_amount))
-            .ok_or(ContractError::InvalidAmount)?;
+        let remaining = Self::remaining_escrow(&parent)?;
 
         if remaining <= 0 {
             return Err(ContractError::NothingToRefund);
@@ -493,6 +500,14 @@ impl AureonEngine {
 
     pub fn get_child(env: Env, child_id: u64) -> Result<ChildOrder, ContractError> {
         Self::read_child(&env, child_id)
+    }
+
+    fn remaining_escrow(parent: &ParentOrder) -> Result<i128, ContractError> {
+        parent
+            .funded_amount
+            .checked_sub(parent.settled_amount)
+            .and_then(|v| v.checked_sub(parent.refunded_amount))
+            .ok_or(ContractError::InvalidAmount)
     }
 
     fn read_parent(env: &Env, parent_id: u64) -> Result<ParentOrder, ContractError> {

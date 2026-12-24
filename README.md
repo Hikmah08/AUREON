@@ -61,7 +61,7 @@ npm --prefix apps/web run dev
 ## Testing & Verification
 
 ```bash
-# Soroban smart contract regression suite (38 tests)
+# Soroban smart contract regression suite (41 tests)
 cargo test
 
 # Backend unit & API tests

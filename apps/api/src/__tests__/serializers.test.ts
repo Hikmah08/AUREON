@@ -163,5 +163,12 @@ describe("contract error mapping", () => {
       "fallback",
     );
     assert.equal(conflict.statusCode, 409);
+
+    const insufficientEscrow = mapStellarError(
+      new Error('HostError: Error(Contract, #16)'),
+      "fallback",
+    );
+    assert.equal(insufficientEscrow.statusCode, 409);
+    assert.equal(insufficientEscrow.code, "CONTRACT_INSUFFICIENTESCROW");
   });
 });
