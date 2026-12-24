@@ -39,9 +39,9 @@ import {
 } from "@/components/ui";
 
 function criterionTone(status: CriterionEvaluation["status"]): string {
-  if (status === "MET") return "border-emerald-500/25 bg-emerald-500/[0.06] text-emerald-200";
-  if (status === "NOT_MET") return "border-rose-500/25 bg-rose-500/[0.06] text-rose-200";
-  return "border-amber-500/25 bg-amber-500/[0.06] text-amber-200";
+  if (status === "MET") return "border-ok-line bg-ok-soft text-ok";
+  if (status === "NOT_MET") return "border-bad-line bg-bad-soft text-bad";
+  return "border-warn-line bg-warn-soft text-warn";
 }
 
 export default function VerificationPage() {
@@ -273,15 +273,15 @@ export default function VerificationPage() {
 
       {/* AI provider status */}
       <div className="panel flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
-          <Bot className="h-4 w-4 text-indigo-300" />
+        <div className="flex flex-wrap items-center gap-2 text-xs text-ink-2">
+          <Bot className="h-4 w-4 text-info" />
           <span>AI Verification Provider:</span>
-          <span className="font-mono text-slate-100">{aiInfo.provider}</span>
-          {aiInfo.model && <span className="font-mono text-slate-500">({aiInfo.model})</span>}
+          <span className="font-mono text-ink">{aiInfo.provider}</span>
+          {aiInfo.model && <span className="font-mono text-ink-3">({aiInfo.model})</span>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={aiConfigured ? "ACTIVE" : "INCONCLUSIVE"} />
-          <span className="text-[11px] text-slate-500">
+          <span className="text-xs text-ink-3">
             {aiConfigured
               ? "AI verdicts are generated against original acceptance criteria."
               : "No AI provider configured — runs return an honest INCONCLUSIVE report."}
@@ -295,11 +295,11 @@ export default function VerificationPage() {
       {/* Action panels */}
       <div className="grid gap-6 xl:grid-cols-2">
         <form onSubmit={handleFounderReview} className="panel space-y-4 p-6">
-          <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-            <UserCheck className="h-4 w-4 text-indigo-300" />
+          <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+            <UserCheck className="h-4 w-4 text-ink" />
             Submit Founder / Approver Verdict
           </h2>
-          <p className="text-xs leading-relaxed text-slate-500">
+          <p className="text-xs leading-relaxed text-ink-3">
             Founder verdicts are append-only and evaluated independently of the AI report. Only
             the parent approver wallet (
             {selectedParent ? shortAddress(selectedParent.approver) : "selected after choosing a child"}
@@ -327,7 +327,7 @@ export default function VerificationPage() {
           </div>
 
           {selectedParent && (
-            <div className="inset p-3 text-[11.5px] text-slate-400">
+            <div className="inset p-3 text-xs text-ink-2">
               Expected approver:{" "}
               <AddressChip address={selectedParent.approver} />
             </div>
@@ -343,9 +343,9 @@ export default function VerificationPage() {
                 className={`flex-1 rounded-lg border px-3 py-2.5 text-xs font-semibold tracking-wide transition ${
                   verdict === v
                     ? v === "APPROVED"
-                      ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-100"
-                      : "border-rose-500/50 bg-rose-500/20 text-rose-100"
-                    : "border-slate-800 bg-[#060911] text-slate-400 hover:border-slate-700"
+                      ? "border-ok-line bg-ok-soft text-ok"
+                      : "border-bad-line bg-bad-soft text-bad"
+                    : "border-line bg-inset text-ink-2 hover:border-line-strong"
                 }`}
               >
                 {v}
@@ -360,7 +360,7 @@ export default function VerificationPage() {
                 {selectedLatestAgreementVersion.acceptanceCriteria.map((c) => (
                   <label
                     key={c.criterionKey}
-                    className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-800 bg-[#060911]/60 px-3 py-2 text-[11.5px] text-slate-300"
+                    className="flex cursor-pointer items-start gap-2 rounded-lg border border-line bg-inset px-3 py-2 text-xs text-ink-2"
                   >
                     <input
                       type="checkbox"
@@ -375,7 +375,7 @@ export default function VerificationPage() {
                       className="checkbox mt-0.5"
                     />
                     <span>
-                      <span className="font-mono text-indigo-300">{c.criterionKey}</span> —{" "}
+                      <span className="font-mono text-info">{c.criterionKey}</span> —{" "}
                       {c.title}
                     </span>
                   </label>
@@ -399,7 +399,7 @@ export default function VerificationPage() {
             />
           </div>
 
-          <label className="flex items-center gap-2 text-[11.5px] text-slate-400">
+          <label className="flex items-center gap-2 text-xs text-ink-2">
             <input
               type="checkbox"
               checked={isReassessment}
@@ -422,46 +422,46 @@ export default function VerificationPage() {
 
         <div className="panel flex flex-col justify-between gap-5 p-6">
           <div className="space-y-3">
-            <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-              <Brain className="h-4 w-4 text-indigo-300" />
+            <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+              <Brain className="h-4 w-4 text-ink" />
               Independent AI Verification Run
             </h2>
-            <p className="text-xs leading-relaxed text-slate-400">
+            <p className="text-xs leading-relaxed text-ink-2">
               The AI Verification Engine evaluates the submitted deliverable strictly against
               the same original acceptance criteria — it never sees the founder verdict. When
               no external AI provider is configured, it records an honest{" "}
-              <code className="font-mono text-amber-300">INCONCLUSIVE</code> result and cannot
+              <code className="font-mono text-warn">INCONCLUSIVE</code> result and cannot
               approve settlement.
             </p>
 
-            <div className="inset space-y-2 p-4 text-[11.5px]">
-              <div className="flex items-center gap-2 text-emerald-200">
+            <div className="inset space-y-2 p-4 text-xs">
+              <div className="flex items-center gap-2 text-ok">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 <span className="font-semibold">APPROVED + APPROVED</span>
-                <span className="text-slate-400">→ eligible for settlement</span>
+                <span className="text-ink-2">→ eligible for settlement</span>
               </div>
-              <div className="flex items-center gap-2 text-amber-200">
+              <div className="flex items-center gap-2 text-warn">
                 <AlertTriangle className="h-3.5 w-3.5" />
                 <span className="font-semibold">REJECTED + REJECTED</span>
-                <span className="text-slate-400">
+                <span className="text-ink-2">
                   → revision or dispute, funds protected
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-rose-200">
+              <div className="flex items-center gap-2 text-bad">
                 <Scale className="h-3.5 w-3.5" />
                 <span className="font-semibold">Conflicting verdicts</span>
-                <span className="text-slate-400">→ dispute escalation</span>
+                <span className="text-ink-2">→ dispute escalation</span>
               </div>
-              <div className="flex items-center gap-2 text-amber-200">
+              <div className="flex items-center gap-2 text-warn">
                 <Clock className="h-3.5 w-3.5" />
                 <span className="font-semibold">INCONCLUSIVE</span>
-                <span className="text-slate-400">
+                <span className="text-ink-2">
                   → human review required, never approval
                 </span>
               </div>
             </div>
 
-            <label className="flex items-center gap-2 text-[11.5px] text-slate-400">
+            <label className="flex items-center gap-2 text-xs text-ink-2">
               <input
                 type="checkbox"
                 checked={forceRetry}
@@ -491,8 +491,8 @@ export default function VerificationPage() {
       {selectedChild && (
         <section className="panel p-6">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-              <ShieldCheck className="h-4 w-4 text-indigo-300" />
+            <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+              <ShieldCheck className="h-4 w-4 text-ink" />
               Child #{selectedChild.id} · submission v{selectedVersion}
             </h2>
             <div className="flex flex-wrap items-center gap-2">
@@ -503,31 +503,31 @@ export default function VerificationPage() {
 
           <div className="grid gap-4 lg:grid-cols-3">
             <div className="inset p-4">
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              <p className="text-xs font-semibold text-ink-3">
                 Founder verdicts
               </p>
               {selectedReviews.length === 0 ? (
-                <p className="mt-2 text-xs text-slate-500">No founder review recorded yet.</p>
+                <p className="mt-2 text-xs text-ink-3">No founder review recorded yet.</p>
               ) : (
                 <div className="mt-2.5 space-y-2.5">
                   {selectedReviews.map((r) => (
-                    <div key={r.id} className="rounded-lg border border-slate-800 bg-[#04070d] p-3">
+                    <div key={r.id} className="rounded-lg border border-line bg-inset p-3">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] text-slate-300">
+                        <span className="font-mono text-xs text-ink-2">
                           v{r.submissionVersion}
                           {r.isReassessment ? " · reassessment" : ""}
                         </span>
                         <StatusBadge status={r.verdict} />
                       </div>
-                      <p className="mt-1.5 text-[11.5px] leading-relaxed text-slate-400">
+                      <p className="mt-1.5 text-xs leading-relaxed text-ink-2">
                         {r.reason}
                       </p>
                       {r.unmetCriteria.length > 0 && (
-                        <p className="mt-1.5 font-mono text-[10.5px] text-rose-300">
+                        <p className="mt-1.5 font-mono text-xs text-bad">
                           Unmet: {r.unmetCriteria.join(", ")}
                         </p>
                       )}
-                      <p className="mt-1.5 text-[10px] text-slate-600">
+                      <p className="mt-1.5 text-xs text-ink-3">
                         {shortAddress(r.approverAddress)} · {new Date(r.createdAt).toLocaleString()}
                       </p>
                     </div>
@@ -537,23 +537,23 @@ export default function VerificationPage() {
             </div>
 
             <div className="inset p-4">
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              <p className="text-xs font-semibold text-ink-3">
                 AI verdicts
               </p>
               {selectedReports.length === 0 ? (
-                <p className="mt-2 text-xs text-slate-500">No AI report recorded for this child yet.</p>
+                <p className="mt-2 text-xs text-ink-3">No AI report recorded for this child yet.</p>
               ) : (
                 <div className="mt-2.5 space-y-2.5">
                   {selectedReports.map((r) => (
-                    <div key={r.id} className="rounded-lg border border-slate-800 bg-[#04070d] p-3">
+                    <div key={r.id} className="rounded-lg border border-line bg-inset p-3">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] text-slate-300">
+                        <span className="font-mono text-xs text-ink-2">
                           v{r.submissionVersion} · {r.providerName}/{r.modelName}
                         </span>
                         <StatusBadge status={r.verdict} />
                       </div>
                       <div className="mt-2">
-                        <div className="mb-1 flex justify-between text-[10px] text-slate-500">
+                        <div className="mb-1 flex justify-between text-xs text-ink-3">
                           <span>Confidence</span>
                           <span className="font-mono">{(r.confidence * 100).toFixed(0)}%</span>
                         </div>
@@ -568,10 +568,10 @@ export default function VerificationPage() {
                           }
                         />
                       </div>
-                      <p className="mt-2 text-[11.5px] leading-relaxed text-slate-400">
+                      <p className="mt-2 text-xs leading-relaxed text-ink-2">
                         {r.explanation}
                       </p>
-                      <p className="mt-1.5 text-[10px] text-slate-600">
+                      <p className="mt-1.5 text-xs text-ink-3">
                         {new Date(r.createdAt).toLocaleString()}
                       </p>
                     </div>
@@ -581,38 +581,38 @@ export default function VerificationPage() {
             </div>
 
             <div className="inset p-4">
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              <p className="text-xs font-semibold text-ink-3">
                 Decision record
               </p>
               {selectedDecisions.length === 0 ? (
-                <p className="mt-2 text-xs text-slate-500">
+                <p className="mt-2 text-xs text-ink-3">
                   No decision computed for this submission version yet.
                 </p>
               ) : (
                 <div className="mt-2.5 space-y-2.5">
                   {selectedDecisions.map((d) => (
-                    <div key={d.id} className="rounded-lg border border-slate-800 bg-[#04070d] p-3">
+                    <div key={d.id} className="rounded-lg border border-line bg-inset p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] text-slate-300">
+                        <span className="font-mono text-xs text-ink-2">
                           v{d.submissionVersion}
                         </span>
                         <StatusBadge status={d.overallStatus} />
                       </div>
-                      <div className="mt-2 grid grid-cols-2 gap-1.5 text-[10.5px]">
-                        <span className="text-slate-500">
-                          Founder: <strong className="text-slate-200">{d.founderStatus}</strong>
+                      <div className="mt-2 grid grid-cols-2 gap-1.5 text-xs">
+                        <span className="text-ink-3">
+                          Founder: <strong className="text-ink">{d.founderStatus}</strong>
                         </span>
-                        <span className="text-slate-500">
-                          AI: <strong className="text-slate-200">{d.aiStatus}</strong>
+                        <span className="text-ink-3">
+                          AI: <strong className="text-ink">{d.aiStatus}</strong>
                         </span>
-                        <span className="text-slate-500">
-                          Dispute: <strong className="text-slate-200">{d.disputeStatus}</strong>
+                        <span className="text-ink-3">
+                          Dispute: <strong className="text-ink">{d.disputeStatus}</strong>
                         </span>
-                        <span className="text-slate-500">
-                          Settlement: <strong className="text-slate-200">{d.settlementStatus}</strong>
+                        <span className="text-ink-3">
+                          Settlement: <strong className="text-ink">{d.settlementStatus}</strong>
                         </span>
                       </div>
-                      <p className="mt-2 text-[11.5px] leading-relaxed text-slate-400">
+                      <p className="mt-2 text-xs leading-relaxed text-ink-2">
                         {d.rationale}
                       </p>
                     </div>
@@ -624,17 +624,17 @@ export default function VerificationPage() {
 
           {selectedLatestAgreementVersion && (
             <div className="mt-5">
-              <p className="mb-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              <p className="mb-2.5 text-xs font-semibold text-ink-3">
                 Original acceptance criteria (agreement v{selectedLatestAgreementVersion.version})
               </p>
               <div className="grid gap-2 sm:grid-cols-2">
                 {selectedLatestAgreementVersion.acceptanceCriteria.map((c) => (
-                  <div key={c.criterionKey} className="inset p-3 text-[11.5px]">
-                    <p className="font-medium text-slate-200">
-                      <span className="font-mono text-indigo-300">{c.criterionKey}</span> —{" "}
+                  <div key={c.criterionKey} className="inset p-3 text-xs">
+                    <p className="font-medium text-ink">
+                      <span className="font-mono text-info">{c.criterionKey}</span> —{" "}
                       {c.title}
                     </p>
-                    <p className="mt-1 text-slate-400">{c.description}</p>
+                    <p className="mt-1 text-ink-2">{c.description}</p>
                   </div>
                 ))}
               </div>
@@ -646,11 +646,11 @@ export default function VerificationPage() {
       {/* Decision matrix */}
       <section className="panel p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-            <ShieldCheck className="h-4 w-4 text-indigo-300" />
+          <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+            <ShieldCheck className="h-4 w-4 text-ink" />
             Verification Decisions ({decisions.length})
           </h2>
-          <span className="text-[11px] text-slate-500">
+          <span className="text-xs text-ink-3">
             Conflict detection runs automatically across founder and AI verdicts.
           </span>
         </div>
@@ -675,43 +675,43 @@ export default function VerificationPage() {
                   key={d.id}
                   className={`rounded-xl border p-4 text-xs ${
                     conflict
-                      ? "border-rose-500/25 bg-rose-500/[0.04]"
-                      : "border-slate-800 bg-[#060911]/60"
+                      ? "border-bad-line bg-bad-soft"
+                      : "border-line bg-inset"
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-sm font-semibold text-slate-100">
+                      <span className="text-sm font-semibold text-ink">
                         Child #{d.childOnchainId}
                       </span>
-                      <span className="font-mono text-[11px] text-slate-500">
+                      <span className="font-mono text-xs text-ink-3">
                         v{d.submissionVersion}
                       </span>
                       <StatusBadge status={d.overallStatus} />
                       {conflict && (
-                        <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-rose-300">
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-bad">
                           <AlertTriangle className="h-3 w-3" /> Verdict conflict
                         </span>
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-ink-2">
                       <span>
-                        Founder: <strong className="text-slate-200">{d.founderStatus}</strong>
+                        Founder: <strong className="text-ink">{d.founderStatus}</strong>
                       </span>
                       <span>
-                        AI: <strong className="text-slate-200">{d.aiStatus}</strong>
+                        AI: <strong className="text-ink">{d.aiStatus}</strong>
                       </span>
                       <StatusBadge status={d.settlementStatus} />
                     </div>
                   </div>
-                  <p className="mt-2 leading-relaxed text-slate-400">{d.rationale}</p>
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-500">
+                  <p className="mt-2 leading-relaxed text-ink-2">{d.rationale}</p>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-3">
                     <span>
                       Dispute: <span className="font-mono">{d.disputeStatus}</span> ·{" "}
                       {new Date(d.decidedAt).toLocaleString()}
                     </span>
                     {d.aiStatus === "INCONCLUSIVE" && (
-                      <span className="text-amber-300">
+                      <span className="text-warn">
                         Inconclusive AI result — human review required, not approval.
                       </span>
                     )}
@@ -726,8 +726,8 @@ export default function VerificationPage() {
       {/* AI reports */}
       {reports.length > 0 && (
         <section className="panel p-6">
-          <h2 className="mb-4 flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-            <Brain className="h-4 w-4 text-indigo-300" />
+          <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+            <Brain className="h-4 w-4 text-ink" />
             AI Verification Reports ({reports.length})
           </h2>
           <div className="space-y-4">
@@ -735,7 +735,7 @@ export default function VerificationPage() {
               <article key={r.id} className="inset space-y-3 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-sm font-semibold text-slate-100">
+                    <span className="text-sm font-semibold text-ink">
                       Child #{r.childOnchainId} v{r.submissionVersion}
                     </span>
                     <span className="chip">
@@ -744,7 +744,7 @@ export default function VerificationPage() {
                     <span className="chip">{r.category}</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-[11px] text-slate-400">
+                    <span className="font-mono text-xs text-ink-2">
                       confidence {(r.confidence * 100).toFixed(0)}%
                     </span>
                     <StatusBadge status={r.verdict} />
@@ -758,38 +758,38 @@ export default function VerificationPage() {
                   </Notice>
                 )}
 
-                <p className="text-[12.5px] leading-relaxed text-slate-300">{r.explanation}</p>
+                <p className="text-[13px] leading-relaxed text-ink-2">{r.explanation}</p>
 
                 <div className="space-y-1.5">
-                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                  <p className="text-xs font-semibold text-ink-3">
                     Criteria-level findings
                   </p>
                   {r.criteriaResults.map((c) => (
                     <div
                       key={c.criterionKey}
-                      className="rounded-lg border border-slate-800 bg-[#04070d] p-3"
+                      className="rounded-lg border border-line bg-inset p-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[12px] font-medium text-slate-200">
+                        <span className="text-xs font-medium text-ink">
                           {c.title}{" "}
-                          <span className="font-mono text-[10.5px] text-slate-500">
+                          <span className="font-mono text-xs text-ink-3">
                             {c.criterionKey}
                           </span>
                         </span>
                         <span
-                          className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${criterionTone(c.status)}`}
+                          className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${criterionTone(c.status)}`}
                         >
                           {c.status}
                         </span>
                       </div>
                       {c.evidence && (
-                        <p className="mt-1.5 text-[11px] text-slate-400">
-                          <span className="text-slate-500">Evidence: </span>
+                        <p className="mt-1.5 text-xs text-ink-2">
+                          <span className="text-ink-3">Evidence: </span>
                           {c.evidence}
                         </p>
                       )}
                       {c.notes && (
-                        <p className="mt-1 text-[11px] text-slate-500">{c.notes}</p>
+                        <p className="mt-1 text-xs text-ink-3">{c.notes}</p>
                       )}
                     </div>
                   ))}
@@ -799,10 +799,10 @@ export default function VerificationPage() {
                   <div className="grid gap-3 sm:grid-cols-2">
                     {r.supportingEvidence.length > 0 && (
                       <div>
-                        <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-emerald-300/80">
+                        <p className="mb-1 text-xs font-semibold text-ok">
                           Supporting evidence
                         </p>
-                        <ul className="list-disc space-y-1 pl-4 text-[11px] text-slate-400">
+                        <ul className="list-disc space-y-1 pl-4 text-xs text-ink-2">
                           {r.supportingEvidence.map((s, i) => (
                             <li key={i}>{s}</li>
                           ))}
@@ -811,10 +811,10 @@ export default function VerificationPage() {
                     )}
                     {r.identifiedShortcomings.length > 0 && (
                       <div>
-                        <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-rose-300/80">
+                        <p className="mb-1 text-xs font-semibold text-bad">
                           Identified shortcomings
                         </p>
-                        <ul className="list-disc space-y-1 pl-4 text-[11px] text-slate-400">
+                        <ul className="list-disc space-y-1 pl-4 text-xs text-ink-2">
                           {r.identifiedShortcomings.map((s, i) => (
                             <li key={i}>{s}</li>
                           ))}
@@ -824,7 +824,7 @@ export default function VerificationPage() {
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3 text-[10.5px] text-slate-500">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-xs text-ink-3">
                   <HashChip hash={r.evaluatedEvidenceHash} label="evaluated evidence" />
                   <span>{new Date(r.createdAt).toLocaleString()}</span>
                 </div>
@@ -837,27 +837,27 @@ export default function VerificationPage() {
       {/* Founder review log */}
       {reviews.length > 0 && (
         <section className="panel p-6">
-          <h2 className="mb-4 flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-            <UserCheck className="h-4 w-4 text-indigo-300" />
+          <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+            <UserCheck className="h-4 w-4 text-ink" />
             Append-Only Founder Review Log ({reviews.length})
           </h2>
           <div className="space-y-2.5">
             {reviews.map((rev) => (
               <div key={rev.id} className="inset p-4 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-slate-100">
+                  <span className="text-ink">
                     Child #{rev.childOnchainId} v{rev.submissionVersion}
                     {rev.isReassessment ? " · reassessment" : ""}
                   </span>
                   <StatusBadge status={rev.verdict} />
                 </div>
-                <p className="mt-1.5 leading-relaxed text-slate-300">{rev.reason}</p>
+                <p className="mt-1.5 leading-relaxed text-ink-2">{rev.reason}</p>
                 {rev.unmetCriteria.length > 0 && (
-                  <p className="mt-1.5 font-mono text-[10.5px] text-rose-300">
+                  <p className="mt-1.5 font-mono text-xs text-bad">
                     Unmet criteria: {rev.unmetCriteria.join(", ")}
                   </p>
                 )}
-                <p className="mt-1.5 text-[10.5px] text-slate-500">
+                <p className="mt-1.5 text-xs text-ink-3">
                   {shortAddress(rev.approverAddress)} · {new Date(rev.createdAt).toLocaleString()}
                 </p>
               </div>
@@ -868,18 +868,18 @@ export default function VerificationPage() {
 
       {revisions.length > 0 && (
         <section className="panel p-6">
-          <h2 className="mb-4 text-[15px] font-semibold tracking-tight text-slate-100">
+          <h2 className="mb-4 text-sm font-semibold tracking-tight text-ink">
             Revision History ({revisions.length})
           </h2>
           <div className="space-y-2">
             {revisions.map((rev) => (
               <div key={rev.id} className="inset flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
-                <span className="font-mono text-slate-200">
+                <span className="text-ink">
                   Child #{rev.childOnchainId} v{rev.submissionVersion}
                   {rev.resubmittedVersion ? ` → v${rev.resubmittedVersion}` : ""}
                 </span>
-                <span className="text-slate-400">{rev.reason}</span>
-                <span className="text-[10.5px] text-slate-500">
+                <span className="text-ink-2">{rev.reason}</span>
+                <span className="text-xs text-ink-3">
                   {new Date(rev.createdAt).toLocaleString()}
                 </span>
               </div>
@@ -888,8 +888,8 @@ export default function VerificationPage() {
         </section>
       )}
 
-      <div className="flex items-center gap-2 text-[11px] text-slate-500">
-        <XCircle className="h-3.5 w-3.5 text-slate-600" />
+      <div className="flex items-center gap-2 text-xs text-ink-3">
+        <XCircle className="h-3.5 w-3.5 text-ink-3" />
         An inconclusive or pending result can never make settlement eligible. A rejection alone
         never confiscates provider funds.
       </div>

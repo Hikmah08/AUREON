@@ -169,6 +169,17 @@ export async function apiRequest<T>(
   return payload.data as T;
 }
 
+/** Lets components that mount together share one request instead of repeating it. */
+const inFlight = new Map<string, Promise<unknown>>();
+
+function sharedRequest<T>(path: string): Promise<T> {
+  const pending = inFlight.get(path) as Promise<T> | undefined;
+  if (pending) return pending;
+  const request = apiRequest<T>(path).finally(() => inFlight.delete(path));
+  inFlight.set(path, request);
+  return request;
+}
+
 function qs(params: Record<string, string | number | boolean | undefined | null>): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -190,7 +201,7 @@ export const api = {
   getContract: () => apiRequest<ContractMetadata>("/contract"),
 
   /* ---------------- Overview, parent & child orders ---------------- */
-  getOverview: () => apiRequest<OverviewMetrics>("/overview"),
+  getOverview: () => sharedRequest<OverviewMetrics>("/overview"),
 
   listParents: (params?: { status?: string; owner?: string; limit?: number }) =>
     apiRequest<ParentOrder[]>(`/parents${qs({ limit: 100, ...params })}`),
@@ -548,7 +559,7 @@ export const api = {
 
   /* ---------------- Transactions (submission & history) ---------------- */
   listTransactions: (limit = 50) =>
-    apiRequest<{
+    sharedRequest<{
       source: string;
       contractExplorerUrl: string;
       items: HorizonTransactionSummary[];

@@ -227,7 +227,7 @@ function ParentOrderDetailContent() {
       <div>
         <Link
           href="/orders"
-          className="inline-flex items-center gap-1.5 text-xs text-slate-400 transition hover:text-indigo-300"
+          className="inline-flex items-center gap-1.5 text-xs text-ink-2 transition hover:text-info"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Back to Parent Orders
         </Link>
@@ -302,10 +302,10 @@ function ParentOrderDetailContent() {
             <section className="panel p-6 xl:col-span-2">
               <div className="mb-6 flex items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-base font-semibold tracking-tight text-slate-100">
+                  <h2 className="text-base font-semibold tracking-tight text-ink">
                     Escrow accounting
                   </h2>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-ink-3">
                     Conservation: funded = settled + remaining · allocated children:{" "}
                     {childAllocated.toFixed(2)} USDC
                   </p>
@@ -320,11 +320,11 @@ function ParentOrderDetailContent() {
             </section>
 
             <section className="panel flex flex-col p-6">
-              <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-slate-100">
-                <CircleDollarSign className="h-4 w-4 text-indigo-300" />
+              <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-ink">
+                <CircleDollarSign className="h-4 w-4 text-ink" />
                 Owner controls
               </h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+              <p className="mt-1.5 text-xs leading-relaxed text-ink-3">
                 Each action prepares an unsigned Soroban transaction that is simulated, reviewed
                 and signed directly in your wallet.
               </p>
@@ -344,7 +344,7 @@ function ParentOrderDetailContent() {
                   )}
                 {parent.status === "Active" &&
                   BigInt(parent.funded_amount) >= BigInt(parent.total_budget) && (
-                    <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/[0.06] p-3 text-[11.5px] text-emerald-200">
+                    <div className="rounded-lg bg-ok-soft p-3 text-xs text-ok">
                       Escrow is fully funded. Allocate child orders and activate agreements.
                     </div>
                   )}
@@ -392,23 +392,23 @@ function ParentOrderDetailContent() {
                   </Button>
                 )}
                 {parent.status === "Closed" && (
-                  <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-[11.5px] text-slate-400">
+                  <div className="rounded-lg border border-line bg-inset p-3 text-xs text-ink-2">
                     This parent order is closed. Remaining escrow has been refunded or settled.
                   </div>
                 )}
               </div>
 
-              <div className="mt-6 space-y-1 border-t border-slate-800 pt-4">
+              <div className="mt-6 space-y-1 border-t border-line pt-4">
                 <div className="flex items-center justify-between gap-2 py-1 text-xs">
-                  <span className="text-slate-500">Owner</span>
+                  <span className="text-ink-3">Owner</span>
                   <AddressChip address={parent.owner} />
                 </div>
                 <div className="flex items-center justify-between gap-2 py-1 text-xs">
-                  <span className="text-slate-500">Approver</span>
+                  <span className="text-ink-3">Approver</span>
                   <AddressChip address={parent.approver} />
                 </div>
                 <div className="flex items-center justify-between gap-2 py-1 text-xs">
-                  <span className="text-slate-500">Escrow asset</span>
+                  <span className="text-ink-3">Escrow asset</span>
                   <AddressChip address={parent.token_address} type="contract" />
                 </div>
               </div>
@@ -418,8 +418,8 @@ function ParentOrderDetailContent() {
           {/* Child orders */}
           <section className="panel p-6">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-slate-100">
-                <GitBranch className="h-4 w-4 text-indigo-300" />
+              <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-ink">
+                <GitBranch className="h-4 w-4 text-ink" />
                 Delegated Child Orders ({children.length})
               </h2>
               <Link href="/children" className="link text-xs">
@@ -440,7 +440,7 @@ function ParentOrderDetailContent() {
                     className="inset flex flex-wrap items-center justify-between gap-4 p-4"
                   >
                     <div className="flex flex-wrap items-center gap-3">
-                      <span className="font-mono text-sm font-semibold text-slate-100">
+                      <span className="text-sm font-semibold text-ink">
                         Child #{child.id}
                       </span>
                       <StatusBadge status={child.status} />
@@ -448,15 +448,15 @@ function ParentOrderDetailContent() {
                     </div>
                     <div className="flex flex-wrap items-center gap-4 text-xs">
                       <div>
-                        <span className="text-slate-500">Evidence hash: </span>
+                        <span className="text-ink-3">Evidence hash: </span>
                         <HashChip hash={child.evidence_hash} />
                       </div>
-                      <span className="font-mono text-sm font-semibold text-slate-100 tabular-nums">
+                      <span className="text-sm font-semibold text-ink tabular-nums">
                         {child.budget_usdc} USDC
                       </span>
                     </div>
                     {(child.rejection_reason || child.dispute_reason) && (
-                      <p className="w-full rounded-lg border border-amber-500/20 bg-amber-500/[0.05] p-2.5 text-[11.5px] text-amber-100">
+                      <p className="w-full rounded-lg bg-warn-soft p-2.5 text-xs text-warn">
                         {child.dispute_reason
                           ? `Dispute: ${child.dispute_reason}`
                           : `Rejection: ${child.rejection_reason}`}
@@ -472,8 +472,8 @@ function ParentOrderDetailContent() {
             {/* Linked agreements */}
             <section className="panel p-6">
               <div className="mb-5 flex items-center justify-between gap-3">
-                <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-slate-100">
-                  <FileSignature className="h-4 w-4 text-indigo-300" />
+                <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-ink">
+                  <FileSignature className="h-4 w-4 text-ink" />
                   Linked Agreements ({agreements.length})
                 </h2>
                 <Link href="/agreements" className="link text-xs">
@@ -481,7 +481,7 @@ function ParentOrderDetailContent() {
                 </Link>
               </div>
               {agreements.length === 0 ? (
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-ink-3">
                   No structured agreements are linked to this parent yet.
                 </p>
               ) : (
@@ -494,15 +494,15 @@ function ParentOrderDetailContent() {
                       <Link
                         key={ag.id}
                         href="/agreements"
-                        className="inset block p-4 transition hover:border-indigo-400/30"
+                        className="inset block p-4 transition hover:border-info-line"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-sm font-medium text-slate-100">
+                          <span className="text-sm font-medium text-ink">
                             {latest?.title ?? "Untitled agreement"}
                           </span>
                           <StatusBadge status={ag.status} />
                         </div>
-                        <p className="mt-1.5 text-[11.5px] text-slate-500">
+                        <p className="mt-1.5 text-xs text-ink-3">
                           v{ag.currentVersion} · Child #{ag.childOnchainId ?? "unassigned"} ·{" "}
                           {latest ? `${(Number(latest.budgetStroops) / 10_000_000).toFixed(2)} USDC` : ""}
                         </p>
@@ -515,19 +515,19 @@ function ParentOrderDetailContent() {
 
             {/* Activity */}
             <section className="panel p-6">
-              <h2 className="mb-5 flex items-center gap-2 text-base font-semibold tracking-tight text-slate-100">
-                <ShieldCheck className="h-4 w-4 text-indigo-300" />
+              <h2 className="mb-5 flex items-center gap-2 text-base font-semibold tracking-tight text-ink">
+                <ShieldCheck className="h-4 w-4 text-ink" />
                 On-Chain Milestones
               </h2>
               {milestones.length === 0 ? (
-                <p className="text-xs text-slate-500">No milestone activity recorded yet.</p>
+                <p className="text-xs text-ink-3">No milestone activity recorded yet.</p>
               ) : (
-                <ol className="relative space-y-4 border-l border-slate-800 pl-5">
+                <ol className="relative space-y-4 border-l border-line pl-5">
                   {milestones.map((m, idx) => (
                     <li key={`${m.type}-${idx}`} className="relative">
-                      <span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full border border-[#04060b] bg-indigo-400" />
+                      <span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full border border-panel bg-info-solid" />
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs text-slate-200">{m.label}</span>
+                        <span className="text-xs text-ink">{m.label}</span>
                         <StatusBadge status={m.status} dot={false} />
                       </div>
                     </li>
@@ -545,9 +545,9 @@ function ParentOrderDetailContent() {
         title={`Delegate child order under Parent #${parentId}`}
       >
         <form onSubmit={handleCreateChild} className="space-y-4">
-          <div className="inset p-3 text-xs text-slate-400">
+          <div className="inset p-3 text-xs text-ink-2">
             Remaining unallocated escrow:{" "}
-            <span className="font-mono text-slate-200">
+            <span className="font-mono text-ink">
               {parent?.remaining_escrow_usdc ?? "0.00"} USDC
             </span>
           </div>
@@ -582,7 +582,7 @@ function ParentOrderDetailContent() {
             />
           </div>
           {childFormError && (
-            <div role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+            <div role="alert" className="rounded-lg bg-bad-soft p-3 text-xs text-bad">
               {childFormError}
             </div>
           )}

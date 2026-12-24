@@ -135,11 +135,11 @@ export default function TransactionsPage() {
       {/* Status semantics + live lookup */}
       <div className="grid gap-6 xl:grid-cols-[1fr_1fr]">
         <section className="panel p-6">
-          <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-slate-100">
-            <ShieldCheck className="h-4 w-4 text-indigo-300" />
+          <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+            <ShieldCheck className="h-4 w-4 text-ink" />
             Track a transaction by hash
           </h2>
-          <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+          <p className="mt-1.5 text-xs leading-relaxed text-ink-3">
             Query Stellar RPC for the authoritative status of any submitted transaction. Pending
             transactions are never shown as successful.
           </p>
@@ -174,7 +174,7 @@ export default function TransactionsPage() {
           </form>
 
           {lookupError && (
-            <div role="alert" className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+            <div role="alert" className="mt-3 rounded-lg bg-bad-soft p-3 text-xs text-bad">
               {lookupError}
             </div>
           )}
@@ -182,21 +182,21 @@ export default function TransactionsPage() {
           {lookupResult && (
             <div className="mt-4 inset p-4 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-slate-200">
+                <span className="font-mono text-ink">
                   {shortAddress(lookupResult.hash, 12, 10)}
                 </span>
                 <StatusBadge status={lookupResult.status} />
               </div>
-              <div className="mt-3 grid gap-2 text-[11.5px] sm:grid-cols-2">
+              <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Ledger</span>
-                  <span className="font-mono text-slate-200">
+                  <span className="text-ink-3">Ledger</span>
+                  <span className="font-mono text-ink">
                     {lookupResult.ledger ?? "—"}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Created</span>
-                  <span className="font-mono text-slate-300">
+                  <span className="text-ink-3">Created</span>
+                  <span className="font-mono text-ink-2">
                     {lookupResult.createdAt
                       ? new Date(lookupResult.createdAt).toLocaleString()
                       : "—"}
@@ -215,17 +215,17 @@ export default function TransactionsPage() {
                 <HashChip hash={lookupResult.hash} />
               </div>
               {lookupResult.status === "PENDING" && (
-                <p className="mt-2 text-[11px] text-indigo-200">
+                <p className="mt-2 text-xs text-info">
                   Still pending — refresh or query again after the next ledger closes.
                 </p>
               )}
               {lookupResult.status === "FAILED" && (
-                <p className="mt-2 text-[11px] text-rose-300">
+                <p className="mt-2 text-xs text-bad">
                   The transaction was rejected or the contract invocation failed on-chain.
                 </p>
               )}
               {lookupResult.status === "NOT_FOUND" && (
-                <p className="mt-2 text-[11px] text-amber-300">
+                <p className="mt-2 text-xs text-warn">
                   Not found on this network. Confirm the hash and that the wallet was on the
                   correct network.
                 </p>
@@ -235,7 +235,7 @@ export default function TransactionsPage() {
         </section>
 
         <section className="panel p-6">
-          <h2 className="text-[15px] font-semibold tracking-tight text-slate-100">
+          <h2 className="text-sm font-semibold tracking-tight text-ink">
             Status reference
           </h2>
           <div className="mt-4 space-y-2.5">
@@ -257,13 +257,13 @@ export default function TransactionsPage() {
                 text: "Submission or RPC error occurred before confirmation.",
               },
             ].map((row) => (
-              <div key={row.status} className="inset flex items-start gap-3 p-3.5 text-[11.5px]">
+              <div key={row.status} className="inset flex items-start gap-3 p-3.5 text-xs">
                 <StatusBadge status={row.status} />
-                <span className="text-slate-400">{row.text}</span>
+                <span className="text-ink-2">{row.text}</span>
               </div>
             ))}
           </div>
-          <p className="mt-4 text-[11px] leading-relaxed text-slate-500">
+          <p className="mt-4 text-xs leading-relaxed text-ink-3">
             Transaction history lists indexed submissions and live Horizon activity for known
             contract participants. If the backend index is unreachable the page reports the
             error instead of showing cached success.
@@ -286,7 +286,7 @@ export default function TransactionsPage() {
           ))}
         </div>
         <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" />
           <input
             type="search"
             value={search}
@@ -339,16 +339,16 @@ export default function TransactionsPage() {
                   <td>
                     <AddressChip address={tx.sourceAccount} />
                   </td>
-                  <td className="text-right font-mono text-xs text-slate-300 tabular-nums">
+                  <td className="text-right text-xs text-ink-2 tabular-nums">
                     {tx.ledger}
                   </td>
-                  <td className="text-right font-mono text-xs text-slate-300 tabular-nums">
+                  <td className="text-right text-xs text-ink-2 tabular-nums">
                     {tx.feeCharged}
                   </td>
-                  <td className="text-right font-mono text-xs text-slate-300 tabular-nums">
+                  <td className="text-right text-xs text-ink-2 tabular-nums">
                     {tx.operationCount}
                   </td>
-                  <td className="text-xs text-slate-400">
+                  <td className="text-xs text-ink-2">
                     {new Date(tx.createdAt).toLocaleString()}
                   </td>
                   <td className="text-right">
