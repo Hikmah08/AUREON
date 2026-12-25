@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   DEFAULT_WALLET_ID,
   connectVarialWallet,
+  detectVarialAvailability,
   formatWalletError,
   isSupportedWalletId,
   isUnsupportedSignMessageError,
@@ -192,5 +193,81 @@ describe("Multi-wallet kit helpers", () => {
       /extension connection is unavailable.*Reload/i,
     );
     assert.deepEqual(calls, ["isConnected"]);
+  });
+});
+
+describe("Varial availability detection", () => {
+  function createDetectionSdk(options: {
+    result?: { isConnected: boolean; error?: unknown } | Error;
+  }) {
+    const calls: string[] = [];
+    return {
+      calls,
+      sdk: {
+        isConnected: async () => {
+          calls.push("isConnected");
+          if (options.result instanceof Error) throw options.result;
+          return options.result ?? { isConnected: false };
+        },
+        requestAccess: async () => {
+          calls.push("requestAccess");
+          return { address: VALID_STELLAR_ADDRESS };
+        },
+      },
+    };
+  }
+
+  it("reports installed and unlocked Varial as available without requesting permission", async () => {
+    const { calls, sdk } = createDetectionSdk({ result: { isConnected: true } });
+    assert.equal(await detectVarialAvailability(sdk), true);
+    assert.deepEqual(calls, ["isConnected"]);
+  });
+
+  it("keeps Varial available when the extension is installed but locked", async () => {
+    const { calls, sdk } = createDetectionSdk({
+      result: {
+        isConnected: false,
+        error: { code: -1, message: "The wallet is locked. Unlock Varial and try again." },
+      },
+    });
+    assert.equal(await detectVarialAvailability(sdk), true);
+    assert.deepEqual(calls, ["isConnected"]);
+  });
+
+  it("keeps Varial available when a previous connection permission was rejected", async () => {
+    const { calls, sdk } = createDetectionSdk({
+      result: {
+        isConnected: false,
+        error: { code: -4, message: "The user rejected this request." },
+      },
+    });
+    assert.equal(await detectVarialAvailability(sdk), true);
+    assert.deepEqual(calls, ["isConnected"]);
+  });
+
+  it("reports Varial as not detected when the extension is unavailable", async () => {
+    const { calls, sdk } = createDetectionSdk({ result: { isConnected: false } });
+    assert.equal(await detectVarialAvailability(sdk), false);
+    assert.deepEqual(calls, ["isConnected"]);
+  });
+
+  it("reports Varial as not detected when the extension bridge cannot be reached", async () => {
+    const { sdk } = createDetectionSdk({
+      result: {
+        isConnected: false,
+        error: { code: -1, message: "Unable to send message to extension" },
+      },
+    });
+    assert.equal(await detectVarialAvailability(sdk), false);
+  });
+
+  it("handles thrown detection errors for locked and unavailable states", async () => {
+    const locked = createDetectionSdk({ result: new Error("Wallet is locked") });
+    assert.equal(await detectVarialAvailability(locked.sdk), true);
+
+    const missing = createDetectionSdk({
+      result: new Error("Receiving end does not exist"),
+    });
+    assert.equal(await detectVarialAvailability(missing.sdk), false);
   });
 });

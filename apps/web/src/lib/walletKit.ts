@@ -201,7 +201,11 @@ export function toSignatureBase64(value: unknown): string {
 
 export async function listWalletOptions(): Promise<WalletOption[]> {
   const { kit } = await loadKit();
-  const supported = await kit.refreshSupportedWallets();
+  const varialSdk = await import("@stellar/varial-sdk").catch(() => null);
+  const [supported, varialAvailable] = await Promise.all([
+    kit.refreshSupportedWallets(),
+    varialSdk ? detectVarialAvailability(varialSdk) : Promise.resolve(false),
+  ]);
   return supported.map((wallet) => {
     const meta = WALLET_META[wallet.id];
     return {
@@ -210,7 +214,13 @@ export async function listWalletOptions(): Promise<WalletOption[]> {
       description: meta?.description ?? "Compatible Stellar wallet.",
       url: wallet.url,
       icon: wallet.icon,
-      isAvailable: wallet.isAvailable,
+      // The kit races every module's isAvailable() against a 1000 ms timer.
+      // Varial's SDK isConnected() can legitimately take up to its own 2000 ms
+      // messaging timeout (for example on a cold extension service worker), so
+      // use the SDK's installation check directly and fall back to the kit
+      // result if either check detects the extension.
+      isAvailable:
+        wallet.id === "varial" ? varialAvailable || wallet.isAvailable : wallet.isAvailable,
       kind: meta?.kind ?? "extension",
     };
   });
@@ -272,6 +282,39 @@ export interface VarialProvider {
 }
 
 const STELLAR_PUBLIC_KEY_PATTERN = /^G[A-Z2-7]{55}$/;
+
+export interface VarialDetectionProvider {
+  isConnected(): Promise<{ isConnected: boolean; error?: unknown }>;
+}
+
+const VARIAL_UNAVAILABLE_PATTERN =
+  /not installed|not detected|unavailable|no response|unable to send message|receiving end does not exist|context invalidated|node environment/i;
+
+/**
+ * Checks whether the Varial extension is installed without requesting access.
+ * A locked wallet or a previously rejected permission still proves the
+ * extension is present, so those errors must not be reported as "Not detected".
+ */
+export async function detectVarialAvailability(
+  sdk: VarialDetectionProvider,
+): Promise<boolean> {
+  try {
+    const result = await sdk.isConnected();
+    if (result.isConnected) return true;
+    if (result.error) {
+      const message = formatWalletError(result.error);
+      if (VARIAL_UNAVAILABLE_PATTERN.test(message)) return false;
+      if (/lock|unlock|password|reject|denied|declin|cancel|permission|unauthori[sz]ed/i.test(message)) {
+        return true;
+      }
+    }
+    return false;
+  } catch (error) {
+    const message = formatWalletError(error);
+    return !VARIAL_UNAVAILABLE_PATTERN.test(message) &&
+      /lock|unlock|password|reject|denied|permission|unauthori[sz]ed/i.test(message);
+  }
+}
 
 function describeVarialError(error: unknown, stage: "connect" | "access"): string {
   const message = formatWalletError(error);

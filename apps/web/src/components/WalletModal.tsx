@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, ExternalLink, LogOut, RefreshCw, Wallet } from "lucide-react";
 import { Modal, Notice } from "@/components/ui";
 import { useWallet } from "@/components/WalletProvider";
@@ -27,27 +27,58 @@ export function WalletModal({
     disconnect,
   } = useWallet();
   const [options, setOptions] = useState<WalletOption[] | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const detectionIdRef = useRef(0);
+
+  const detectWallets = useCallback(async (showLoading: boolean) => {
+    const detectionId = ++detectionIdRef.current;
+    if (showLoading) {
+      setOptions(null);
+      setLoadError(null);
+    }
+    setRefreshing(true);
+    try {
+      const list = await listWalletOptions();
+      if (detectionId !== detectionIdRef.current) return;
+      setOptions(list);
+      setLoadError(null);
+    } catch (error) {
+      if (detectionId !== detectionIdRef.current) return;
+      setLoadError(formatWalletError(error));
+      setOptions((previous) => previous ?? []);
+    } finally {
+      if (detectionId === detectionIdRef.current) {
+        setRefreshing(false);
+      }
+    }
+  }, []);
 
   useEffect(() => {
-    if (!open) return;
-    let active = true;
-    listWalletOptions()
-      .then((list) => {
-        if (!active) return;
-        setOptions(list);
-        setLoadError(null);
-      })
-      .catch((error) => {
-        if (!active) return;
-        setLoadError(formatWalletError(error));
-        setOptions([]);
-      });
-    return () => {
-      active = false;
+    if (!open) {
+      detectionIdRef.current += 1;
+      return;
+    }
+    void detectWallets(true);
+
+    const handleFocus = () => {
+      void detectWallets(false);
     };
-  }, [open]);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void detectWallets(false);
+      }
+    };
+
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      detectionIdRef.current += 1;
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [open, detectWallets]);
 
   async function handleSelect(option: WalletOption) {
     clearWalletError();
@@ -116,7 +147,14 @@ export function WalletModal({
             Detecting available Stellar wallets…
           </div>
         ) : (
-          <ul className="space-y-2">
+          <>
+            {refreshing && (
+              <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                <RefreshCw className="h-3 w-3 animate-spin text-indigo-300" />
+                Refreshing wallet detection…
+              </p>
+            )}
+            <ul className="space-y-2">
             {options.map((option) => {
               const isActive = option.id === walletId && Boolean(address);
               const unavailableExtension = option.kind === "extension" && !option.isAvailable;
@@ -135,8 +173,7 @@ export function WalletModal({
                             <CheckCircle2 className="h-3 w-3" /> Connected
                           </span>
                         ) : option.isAvailable ? (
-                          <span className="rounded-full border border-line-strong px-2 py-0.5 text-xs font-medium text-ink-2">
-                            {option.kind === "web" ? "Web wallet" : "Detected"}
+<span className="rounded-full border border-line-strong px-2 py-0.5 text-xs font-medium text-ink-2">`r`n                            {option.kind === "web" ? "Web wallet" : "Detected"}`r`n                          </span>
                           </span>
                         ) : (
                           <span className="rounded-full bg-warn-soft px-2 py-0.5 text-xs font-medium text-warn">
@@ -185,7 +222,8 @@ export function WalletModal({
                 </li>
               );
             })}
-          </ul>
+            </ul>
+          </>
         )}
 
         <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-3">
@@ -198,3 +236,4 @@ export function WalletModal({
     </Modal>
   );
 }
+

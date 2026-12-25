@@ -553,10 +553,22 @@ function fail(route: Route, status: number, code: string, message: string) {
 
 async function installFreighterMock(
   page: Page,
-  options: { address?: string; network?: string; rejectSign?: boolean } = {},
+  options: {
+    address?: string;
+    network?: string;
+    rejectSign?: boolean;
+    connectionDelayMs?: number;
+    locked?: boolean;
+  } = {},
 ) {
   await page.addInitScript(
-    (config: { address: string; network: string; rejectSign: boolean }) => {
+    (config: {
+      address: string;
+      network: string;
+      rejectSign: boolean;
+      connectionDelayMs: number;
+      locked: boolean;
+    }) => {
       window.addEventListener("message", (event: MessageEvent) => {
         const data = event.data as Record<string, unknown> | null;
         if (!data || data.source !== "FREIGHTER_EXTERNAL_MSG_REQUEST") return;
@@ -570,60 +582,80 @@ async function installFreighterMock(
             window.location.origin,
           );
         };
-        switch (data.type) {
-          case "REQUEST_CONNECTION_STATUS":
-            reply({ isConnected: true, publicKey: config.address });
-            break;
-          case "REQUEST_ALLOWED_STATUS":
-            reply({ isAllowed: true });
-            break;
-          case "REQUEST_ACCESS":
-            reply({ publicKey: config.address });
-            break;
-          case "REQUEST_PUBLIC_KEY":
-            reply({ publicKey: config.address });
-            break;
-          case "REQUEST_NETWORK_DETAILS":
-            reply({
-              networkDetails: {
-                network: config.network,
-                networkName: config.network,
-                networkUrl: "https://horizon-testnet.stellar.org",
-                networkPassphrase: "Test SDF Network ; September 2015",
-                sorobanRpcUrl: "https://soroban-testnet.stellar.org",
-              },
-            });
-            break;
-          case "SUBMIT_BLOB":
-            reply(
-              config.rejectSign
-                ? {
-                    signedBlob: null,
-                    signerAddress: "",
-                    apiError: { code: 1, message: "User declined signature request" },
-                  }
-                : {
-                    signedBlob: "MOCK_SIGNATURE_BASE64",
-                    signerAddress: config.address,
-                  },
-            );
-            break;
-          case "SUBMIT_TRANSACTION":
-            reply(
-              config.rejectSign
-                ? {
-                    signedTransaction: "",
-                    signerAddress: "",
-                    apiError: { code: 1, message: "User declined transaction signature" },
-                  }
-                : {
-                    signedTransaction: "MOCK_SIGNED_XDR",
-                    signerAddress: config.address,
-                  },
-            );
-            break;
-          default:
-            reply({ apiError: { code: -1, message: `Unsupported request ${String(data.type)}` } });
+        const respond = () => {
+          switch (data.type) {
+            case "REQUEST_CONNECTION_STATUS":
+              reply({ isConnected: true, publicKey: config.address });
+              break;
+            case "REQUEST_ALLOWED_STATUS":
+              reply({ isAllowed: true });
+              break;
+            case "REQUEST_ACCESS":
+              reply(
+                config.locked
+                  ? {
+                      publicKey: "",
+                      apiError: {
+                        code: -1,
+                        message: "The wallet is locked. Unlock Varial and try again.",
+                      },
+                    }
+                  : { publicKey: config.address },
+              );
+              break;
+            case "REQUEST_PUBLIC_KEY":
+              reply({ publicKey: config.address });
+              break;
+            case "REQUEST_NETWORK_DETAILS":
+              reply({
+                networkDetails: {
+                  network: config.network,
+                  networkName: config.network,
+                  networkUrl: "https://horizon-testnet.stellar.org",
+                  networkPassphrase: "Test SDF Network ; September 2015",
+                  sorobanRpcUrl: "https://soroban-testnet.stellar.org",
+                },
+              });
+              break;
+            case "SUBMIT_BLOB":
+              reply(
+                config.rejectSign
+                  ? {
+                      signedBlob: null,
+                      signerAddress: "",
+                      apiError: { code: 1, message: "User declined signature request" },
+                    }
+                  : {
+                      signedBlob: "MOCK_SIGNATURE_BASE64",
+                      signerAddress: config.address,
+                    },
+              );
+              break;
+            case "SUBMIT_TRANSACTION":
+              reply(
+                config.rejectSign
+                  ? {
+                      signedTransaction: "",
+                      signerAddress: "",
+                      apiError: { code: 1, message: "User declined transaction signature" },
+                    }
+                  : {
+                      signedTransaction: "MOCK_SIGNED_XDR",
+                      signerAddress: config.address,
+                    },
+              );
+              break;
+            default:
+              reply({
+                apiError: { code: -1, message: `Unsupported request ${String(data.type)}` },
+              });
+          }
+        };
+
+        if (data.type === "REQUEST_CONNECTION_STATUS" && config.connectionDelayMs > 0) {
+          setTimeout(respond, config.connectionDelayMs);
+        } else {
+          respond();
         }
       });
     },
@@ -631,6 +663,8 @@ async function installFreighterMock(
       address: options.address ?? OWNER,
       network: options.network ?? "TESTNET",
       rejectSign: options.rejectSign ?? false,
+      connectionDelayMs: options.connectionDelayMs ?? 0,
+      locked: options.locked ?? false,
     },
   );
 }
@@ -2290,5 +2324,80 @@ test.describe("Multi-wallet support", () => {
       signedXdr: "RABET_SIGNED_XDR",
     });
     expect(verify?.json?.signature).toBeUndefined();
+  });
+
+  test("detects a slow Varial extension beyond the kit timeout and connects", async ({
+    page,
+  }) => {
+    await installFreighterMock(page, { address: OWNER, connectionDelayMs: 1300 });
+    await installApiMocks(page);
+    await page.goto("/dashboard");
+
+    await page.getByRole("button", { name: "Connect Wallet" }).click();
+    const picker = page.getByRole("dialog", { name: "Connect a Stellar wallet" });
+    const varialRow = picker.locator("li").filter({ hasText: "Freighter / Varial" });
+
+    await expect(varialRow.getByText("Available")).toBeVisible({ timeout: 10_000 });
+    await varialRow.getByRole("button", { name: "Connect with Freighter / Varial" }).click();
+
+    await expect(picker).toBeHidden();
+    await expect(page.getByRole("button", { name: "Switch wallet" })).toContainText(
+      "Freighter / Varial",
+    );
+  });
+
+  test("shows an installed but locked Varial as available and reports the locked state", async ({
+    page,
+  }) => {
+    await installFreighterMock(page, { address: OWNER, locked: true });
+    await installApiMocks(page);
+    await page.goto("/dashboard");
+
+    await page.getByRole("button", { name: "Connect Wallet" }).click();
+    const picker = page.getByRole("dialog", { name: "Connect a Stellar wallet" });
+    const varialRow = picker.locator("li").filter({ hasText: "Freighter / Varial" });
+
+    await expect(varialRow.getByText("Available")).toBeVisible();
+    await varialRow.getByRole("button", { name: "Connect with Freighter / Varial" }).click();
+
+    await expect(picker.getByText(/Varial is locked/i)).toBeVisible();
+    await expect(picker).toBeVisible();
+  });
+
+  test("shows an unavailable Varial as not detected and refreshes detection on window focus", async ({
+    page,
+  }) => {
+    await installApiMocks(page);
+    await page.goto("/dashboard");
+
+    await page.getByRole("button", { name: "Connect Wallet" }).click();
+    const picker = page.getByRole("dialog", { name: "Connect a Stellar wallet" });
+    const varialRow = picker.locator("li").filter({ hasText: "Freighter / Varial" });
+
+    await expect(varialRow.getByText("Not detected")).toBeVisible({ timeout: 10_000 });
+    await expect(varialRow.getByRole("link", { name: "Install" })).toBeVisible();
+
+    await page.evaluate((address) => {
+      window.addEventListener("message", (event: MessageEvent) => {
+        const data = event.data as Record<string, unknown> | null;
+        if (!data || data.source !== "FREIGHTER_EXTERNAL_MSG_REQUEST") return;
+        if (data.type !== "REQUEST_CONNECTION_STATUS") return;
+        window.postMessage(
+          {
+            source: "FREIGHTER_EXTERNAL_MSG_RESPONSE",
+            messagedId: data.messageId,
+            isConnected: true,
+            publicKey: address,
+          },
+          window.location.origin,
+        );
+      });
+    }, OWNER);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+    await expect(varialRow.getByText("Available")).toBeVisible({ timeout: 10_000 });
+    await expect(
+      varialRow.getByRole("button", { name: "Connect with Freighter / Varial" }),
+    ).toBeVisible();
   });
 });
