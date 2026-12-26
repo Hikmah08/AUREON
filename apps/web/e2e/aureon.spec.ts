@@ -2401,3 +2401,103 @@ test.describe("Multi-wallet support", () => {
     ).toBeVisible();
   });
 });
+
+test.describe("Dashboard Testnet funds", () => {
+  test("explains XLM and USDC sources, copies addresses and handles Friendbot states", async ({
+    page,
+  }) => {
+    await installFreighterMock(page, { address: OWNER });
+    await installApiMocks(page);
+
+    const friendbotRequests: string[] = [];
+    let attempt = 0;
+    await page.route(/^https:\/\/friendbot\.stellar\.org\//, async (route) => {
+      friendbotRequests.push(route.request().url());
+      attempt += 1;
+      const cors = { "access-control-allow-origin": "*" };
+
+      if (attempt === 1) {
+        await route.fulfill({
+          status: 503,
+          contentType: "application/problem+json",
+          headers: cors,
+          body: JSON.stringify({ detail: "temporary outage" }),
+        });
+        return;
+      }
+      if (attempt === 2) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          headers: cors,
+          body: JSON.stringify({ hash: "b".repeat(64), ledger: 6334001 }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 400,
+        contentType: "application/problem+json",
+        headers: cors,
+        body: JSON.stringify({ detail: "account already funded to starting balance" }),
+      });
+    });
+
+    await page.goto("/dashboard");
+    const panel = page.getByRole("region", { name: "Get Testnet Funds" });
+    await expect(panel).toBeVisible();
+    await expect(panel.getByText(/Friendbot only distributes test XLM/i)).toBeVisible();
+    await expect(panel.getByText(USDC_ID, { exact: true })).toBeVisible();
+    await expect(
+      panel.getByRole("link", { name: /Circle's Testnet Faucet/i }),
+    ).toHaveAttribute("href", "https://faucet.circle.com/");
+    await expect(panel.getByText(/GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5/)).toBeVisible();
+    await expect(
+      panel.getByText(/XLM is the native network asset used for transaction fees/i),
+    ).toBeVisible();
+    await expect(panel.getByText("No wallet connected.")).toBeVisible();
+    await expect(
+      panel.getByRole("link", { name: "Official Friendbot" }),
+    ).toHaveAttribute("href", "https://friendbot.stellar.org/");
+    await expect(
+      panel.getByRole("button", { name: "Get test XLM from Friendbot" }),
+    ).toBeDisabled();
+
+    await connectWallet(page);
+    await expect(panel.getByText(OWNER, { exact: true })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Copy wallet address" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Copy USDC contract address" })).toBeVisible();
+    await expect(
+      panel.getByRole("link", { name: "Official Friendbot" }),
+    ).toHaveAttribute("href", `https://friendbot.stellar.org/?addr=${OWNER}`);
+
+    const friendbotButton = panel.getByRole("button", {
+      name: "Get test XLM from Friendbot",
+    });
+    await expect(friendbotButton).toBeEnabled();
+
+    await friendbotButton.click();
+    await expect(panel.getByText("Friendbot request failed")).toBeVisible();
+    await expect(panel.getByText(/temporary outage/)).toBeVisible();
+    await expect(panel.getByRole("link", { name: /Open Friendbot directly/ })).toBeVisible();
+
+    await friendbotButton.click();
+    await expect(
+      panel.getByRole("button", { name: "Requesting test XLM…" }),
+    ).toBeVisible();
+    await expect(panel.getByText("Test XLM requested")).toBeVisible();
+    await expect(panel.getByRole("link", { name: /View transaction/ })).toHaveAttribute(
+      "href",
+      `https://stellar.expert/explorer/testnet/tx/${"b".repeat(64)}`,
+    );
+
+    await friendbotButton.click();
+    await expect(panel.getByText("Already funded")).toBeVisible();
+
+    expect(friendbotRequests).toEqual([
+      `https://friendbot.stellar.org/?addr=${OWNER}`,
+      `https://friendbot.stellar.org/?addr=${OWNER}`,
+      `https://friendbot.stellar.org/?addr=${OWNER}`,
+    ]);
+  });
+});

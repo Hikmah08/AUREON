@@ -60,7 +60,9 @@ export function WalletModal({
       detectionIdRef.current += 1;
       return;
     }
-    void detectWallets(true);
+    const startTimer = window.setTimeout(() => {
+      void detectWallets(true);
+    }, 0);
 
     const handleFocus = () => {
       void detectWallets(false);
@@ -74,6 +76,7 @@ export function WalletModal({
     window.addEventListener("focus", handleFocus);
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
+      window.clearTimeout(startTimer);
       detectionIdRef.current += 1;
       window.removeEventListener("focus", handleFocus);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
@@ -173,7 +176,8 @@ export function WalletModal({
                             <CheckCircle2 className="h-3 w-3" /> Connected
                           </span>
                         ) : option.isAvailable ? (
-<span className="rounded-full border border-line-strong px-2 py-0.5 text-xs font-medium text-ink-2">`r`n                            {option.kind === "web" ? "Web wallet" : "Detected"}`r`n                          </span>
+                          <span className="rounded-full border border-line-strong px-2 py-0.5 text-xs font-medium text-ink-2">
+                            {option.kind === "web" ? "Web wallet" : "Available"}
                           </span>
                         ) : (
                           <span className="rounded-full bg-warn-soft px-2 py-0.5 text-xs font-medium text-warn">

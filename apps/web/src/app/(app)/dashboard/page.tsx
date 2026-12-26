@@ -29,6 +29,7 @@ import {
   StatusBadge,
 } from "@/components/ui";
 import { FundFlowChart } from "@/components/FundFlowChart";
+import { TestnetFunds } from "@/components/TestnetFunds";
 import { BarChart, LineChart, SplitBar } from "@/components/charts";
 
 const DAY_MS = 86_400_000;
@@ -202,6 +203,8 @@ export default function DashboardPage() {
       />
 
       {error && <ErrorBanner message={error} onRetry={handleRefresh} />}
+
+      <TestnetFunds />
 
       {loading && !data ? (
         <LoadingSkeleton rows={4} height={92} />
