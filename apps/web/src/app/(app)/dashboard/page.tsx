@@ -11,8 +11,16 @@ import {
   RefreshCw,
   Scale,
 } from "lucide-react";
-import { api, formatUsdcFromStroops, shortAddress } from "@/lib/api";
+import {
+  api,
+  ASSET_CODES,
+  formatAssetFromStroops,
+  getOverviewAssetTotals,
+  resolveOrderAsset,
+  shortAddress,
+} from "@/lib/api";
 import type {
+  AssetCode,
   ChildOrder,
   DeadlineItem,
   HorizonTransactionSummary,
@@ -69,16 +77,25 @@ function dailySeries(items: HorizonTransactionSummary[], days: number, series: S
 }
 
 function budgetByProvider(children: ChildOrder[]) {
-  const totals = new Map<string, { done: number; open: number }>();
+  const totals = new Map<
+    string,
+    { provider: string; assetCode: AssetCode; done: number; open: number }
+  >();
   for (const child of children) {
     if (child.status === "Cancelled") continue;
-    const entry = totals.get(child.provider) ?? { done: 0, open: 0 };
+    const { code: assetCode } = resolveOrderAsset(child);
+    const key = `${child.provider}:${assetCode}`;
+    const entry =
+      totals.get(key) ?? { provider: child.provider, assetCode, done: 0, open: 0 };
     if (child.status === "Settled") entry.done += Number(child.budget_usdc);
     else entry.open += Number(child.budget_usdc);
-    totals.set(child.provider, entry);
+    totals.set(key, entry);
   }
-  return [...totals]
-    .map(([provider, amounts]) => ({ provider, ...amounts, total: amounts.done + amounts.open }))
+  return [...totals.values()]
+    .map((entry) => ({
+      ...entry,
+      total: entry.done + entry.open,
+    }))
     .sort((a, b) => b.total - a.total)
     .slice(0, 6);
 }
@@ -177,6 +194,20 @@ export default function DashboardPage() {
   const largestProvider = Math.max(0, ...providers.map((entry) => entry.total));
   const bars = data ? [...data.recentChildren].sort((a, b) => a.id - b.id).slice(-6) : [];
   const barStatuses = [...new Set(bars.map((child) => child.status))];
+  const assetTotals = data ? getOverviewAssetTotals(data) : null;
+  const visibleAssets: AssetCode[] = assetTotals
+    ? ASSET_CODES.filter((code) => {
+        const entry = assetTotals[code];
+        return (
+          entry.totalBudgetStroops !== "0" ||
+          entry.totalFundedStroops !== "0" ||
+          entry.totalSettledStroops !== "0" ||
+          entry.totalRefundedStroops !== "0" ||
+          entry.totalEscrowRemainingStroops !== "0"
+        );
+      })
+    : [];
+  if (visibleAssets.length === 0) visibleAssets.push("USDC");
 
   return (
     <div className="page-shell">
@@ -211,21 +242,30 @@ export default function DashboardPage() {
       ) : data ? (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
-            <MetricCard
-              label="Total Funded Escrow"
-              value={`${formatUsdcFromStroops(data.totalFundedStroops)} USDC`}
-              sublabel={`${data.parentCount} parent order${data.parentCount === 1 ? "" : "s"}`}
-            />
-            <MetricCard
-              label="Paid to Providers"
-              value={`${formatUsdcFromStroops(data.totalSettledStroops)} USDC`}
-              sublabel={percentOf(data.totalSettledStroops, data.totalFundedStroops)}
-            />
-            <MetricCard
-              label="Refunded to Owners"
-              value={`${formatUsdcFromStroops(data.totalRefundedStroops)} USDC`}
-              sublabel={percentOf(data.totalRefundedStroops, data.totalFundedStroops)}
-            />
+            {assetTotals &&
+              visibleAssets.flatMap((code) => {
+                const entry = assetTotals[code];
+                return [
+                  <MetricCard
+                    key={`funded-${code}`}
+                    label={`Total Funded Escrow (${code})`}
+                    value={formatAssetFromStroops(entry.totalFundedStroops, code)}
+                    sublabel={`${data.parentCount} parent order${data.parentCount === 1 ? "" : "s"}`}
+                  />,
+                  <MetricCard
+                    key={`settled-${code}`}
+                    label={`Paid to Providers (${code})`}
+                    value={formatAssetFromStroops(entry.totalSettledStroops, code)}
+                    sublabel={percentOf(entry.totalSettledStroops, entry.totalFundedStroops)}
+                  />,
+                  <MetricCard
+                    key={`refunded-${code}`}
+                    label={`Refunded to Owners (${code})`}
+                    value={formatAssetFromStroops(entry.totalRefundedStroops, code)}
+                    sublabel={percentOf(entry.totalRefundedStroops, entry.totalFundedStroops)}
+                  />,
+                ];
+              })}
             <MetricCard
               label="Open Child Orders"
               value={data.activeChildCount}
@@ -280,14 +320,18 @@ export default function DashboardPage() {
               {activity && (
                 <LineChart
                   {...activity}
-                  label={series === "fees" ? "Network fees in stroops per day" : "Transactions per day"}
+                  label={
+                    series === "fees"
+                      ? "Network fees in XLM stroops per day"
+                      : "Transactions per day"
+                  }
                   currentName={`Last ${days} days`}
                   previousName={`Previous ${days} days`}
                 />
               )}
               {txSource && (
                 <p className="mt-3 text-xs text-ink-3">
-                  {series === "fees" ? "Fees in stroops per day" : "Transactions per day"} for
+                  {series === "fees" ? "XLM fees in stroops per day" : "Transactions per day"} for
                   AUREON participants, from the latest {transactions.length} on record.
                 </p>
               )}
@@ -301,10 +345,15 @@ export default function DashboardPage() {
                 <>
                   <ul className="mt-5 space-y-5">
                     {providers.map((entry) => (
-                      <li key={entry.provider} title={entry.provider}>
+                      <li key={`${entry.provider}-${entry.assetCode}`} title={entry.provider}>
                         <p className="mb-2 flex justify-between text-[13px] text-ink">
-                          {shortAddress(entry.provider, 4, 4)}
-                          <span className="tabular-nums">{entry.total.toFixed(2)}</span>
+                          <span className="flex items-center gap-2">
+                            {shortAddress(entry.provider, 4, 4)}
+                            <span className="chip">{entry.assetCode}</span>
+                          </span>
+                          <span className="tabular-nums">
+                            {entry.total.toFixed(2)} {entry.assetCode}
+                          </span>
                         </p>
                         <SplitBar done={entry.done} open={entry.open} max={largestProvider} />
                       </li>
@@ -317,7 +366,7 @@ export default function DashboardPage() {
                     </span>
                     <span className="flex items-center gap-1.5">
                       <span className="h-1.5 w-1.5 rounded-full bg-[var(--chart-sky)]" />
-                      Assigned (USDC)
+                      Assigned (same asset)
                     </span>
                   </p>
                 </>
@@ -345,12 +394,15 @@ export default function DashboardPage() {
                 <p className="text-[13px] text-ink-3">No child orders yet.</p>
               ) : (
                 <BarChart
-                  bars={bars.map((child) => ({
-                    label: `#${child.id}`,
-                    value: Number(child.budget_usdc),
-                    display: child.budget_usdc,
-                    color: STATUS_COLOR[child.status] ?? "var(--chart-sky)",
-                  }))}
+                  bars={bars.map((child) => {
+                    const { code } = resolveOrderAsset(child);
+                    return {
+                      label: `#${child.id}`,
+                      value: Number(child.budget_usdc),
+                      display: `${child.budget_usdc} ${code}`,
+                      color: STATUS_COLOR[child.status] ?? "var(--chart-sky)",
+                    };
+                  })}
                 />
               )}
             </section>
@@ -362,13 +414,28 @@ export default function DashboardPage() {
                   All orders
                 </Link>
               </div>
-              <div className="flex flex-1 items-center">
-                <FundFlowChart
-                  funded={BigInt(data.totalFundedStroops)}
-                  settled={BigInt(data.totalSettledStroops)}
-                  refunded={BigInt(data.totalRefundedStroops)}
-                  remaining={BigInt(data.totalEscrowRemainingStroops)}
-                />
+              <div className="flex flex-1 flex-col items-center justify-center gap-6">
+                {assetTotals &&
+                  visibleAssets.map((code) => {
+                    const entry = assetTotals[code];
+                    return (
+                      <div key={code} className="w-full">
+                        {visibleAssets.length > 1 && (
+                          <p className="mb-2 flex items-center gap-2 text-xs text-ink-3">
+                            <span className="chip">{code}</span>
+                            Escrow distribution
+                          </p>
+                        )}
+                        <FundFlowChart
+                          funded={BigInt(entry.totalFundedStroops)}
+                          settled={BigInt(entry.totalSettledStroops)}
+                          refunded={BigInt(entry.totalRefundedStroops)}
+                          remaining={BigInt(entry.totalEscrowRemainingStroops)}
+                          assetCode={code}
+                        />
+                      </div>
+                    );
+                  })}
               </div>
             </section>
           </div>
@@ -517,7 +584,9 @@ export default function DashboardPage() {
                 />
               ) : (
                 <div className="space-y-3">
-                  {data.recentParents.slice(0, 5).map((parent) => (
+                  {data.recentParents.slice(0, 5).map((parent) => {
+                    const { code } = resolveOrderAsset(parent);
+                    return (
                     <Link
                       key={parent.id}
                       href={`/orders/${parent.id}`}
@@ -529,17 +598,18 @@ export default function DashboardPage() {
                             <span className="text-sm font-semibold text-ink">
                               Parent #{parent.id}
                             </span>
+                            <span className="chip">{code}</span>
                             <StatusBadge status={parent.status} />
                           </div>
                           <p className="mt-1.5 text-xs text-ink-3">
-                            Settled {parent.settled_amount_usdc} · Refunded{" "}
-                            {parent.refunded_amount_usdc} · Escrow{" "}
-                            {parent.remaining_escrow_usdc} USDC
+                            Settled {parent.settled_amount_usdc} {code} · Refunded{" "}
+                            {parent.refunded_amount_usdc} {code} · Escrow{" "}
+                            {parent.remaining_escrow_usdc} {code}
                           </p>
                         </div>
                         <div className="shrink-0 text-right">
                           <p className="text-sm font-semibold text-ink tabular-nums">
-                            {parent.total_budget_usdc} USDC
+                            {parent.total_budget_usdc} {code}
                           </p>
                           <p className="mt-1 text-xs text-ink-3">
                             {parent.open_child_count} open
@@ -559,7 +629,8 @@ export default function DashboardPage() {
                         />
                       </div>
                     </Link>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>
@@ -581,7 +652,9 @@ export default function DashboardPage() {
                 />
               ) : (
                 <div className="space-y-3">
-                  {data.recentChildren.slice(0, 5).map((child) => (
+                  {data.recentChildren.slice(0, 5).map((child) => {
+                    const { code } = resolveOrderAsset(child);
+                    return (
                     <Link
                       key={child.id}
                       href={`/orders/${child.parent_id}`}
@@ -596,6 +669,7 @@ export default function DashboardPage() {
                             <span className="text-xs text-ink-3">
                               Parent #{child.parent_id}
                             </span>
+                            <span className="chip">{code}</span>
                             <StatusBadge status={child.status} />
                           </div>
                           <p className="mt-1.5 text-xs text-ink-3">
@@ -605,11 +679,12 @@ export default function DashboardPage() {
                           </p>
                         </div>
                         <span className="text-sm font-semibold text-ink tabular-nums">
-                          {child.budget_usdc} USDC
+                          {child.budget_usdc} {code}
                         </span>
                       </div>
                     </Link>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>

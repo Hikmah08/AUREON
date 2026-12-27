@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   Timer,
 } from "lucide-react";
-import { api, formatBytes, shortAddress } from "@/lib/api";
+import { api, formatBytes, resolveOrderAsset, shortAddress } from "@/lib/api";
 import type {
   AgreementRecord,
   ChildOrder,
@@ -355,7 +355,7 @@ export default function FounderDeskPage() {
                             <StatusBadge status={child.status} />
                           </div>
                           <span className="font-mono text-xs text-ok">
-                            {child.budget_usdc} USDC
+                            {child.budget_usdc} {resolveOrderAsset(child).code}
                           </span>
                         </div>
                         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-3">

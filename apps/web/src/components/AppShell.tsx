@@ -19,7 +19,11 @@ import { useWallet } from "./WalletProvider";
 import { WalletModal } from "./WalletModal";
 import { Modal, StatusBadge } from "./ui";
 import { Breadcrumbs, RailSlot, SidebarNav, TopBarTools } from "./ShellNav";
-import { shortAddress, CONTRACT_ID } from "@/lib/api";
+import {
+  formatAssetFromStroops,
+  shortAddress,
+  CONTRACT_ID,
+} from "@/lib/api";
 import { usePreference } from "@/lib/preferences";
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -268,6 +272,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <AlertTriangle className="h-4 w-4 text-bad" />
               )}
               <span className="font-medium">Transaction {lastTxResult.status}</span>
+              {lastTxResult.assetCode && (
+                <span className="font-medium">
+                  {lastTxResult.amountDisplay ??
+                    (lastTxResult.amountStroops
+                      ? formatAssetFromStroops(
+                          lastTxResult.amountStroops,
+                          lastTxResult.assetCode,
+                        )
+                      : lastTxResult.assetCode)}
+                </span>
+              )}
               <span className="font-mono">{shortAddress(lastTxResult.hash, 10, 8)}</span>
               <StatusBadge status={lastTxResult.status} />
               {lastTxResult.status === "PENDING" && (
@@ -307,56 +322,90 @@ export function AppShell({ children }: { children: ReactNode }) {
         onClose={closeTxReview}
         title={txReview?.title ?? "Sign Transaction"}
       >
-        {txReview && (
-          <div className="space-y-4">
-            <p className="text-[13px] leading-relaxed text-ink-2">
-              {txReview.description}
-            </p>
+        {txReview && (() => {
+          const reviewAssetCode =
+            txReview.assetCode ?? txReview.prepared.assetCode;
+          const reviewToken =
+            txReview.assetTokenAddress ?? txReview.prepared.assetTokenAddress;
+          const reviewAmount = txReview.amountDisplay
+            ? txReview.amountDisplay
+            : txReview.amountStroops && reviewAssetCode
+              ? formatAssetFromStroops(txReview.amountStroops, reviewAssetCode)
+              : null;
+          return (
+            <div className="space-y-4">
+              <p className="text-[13px] leading-relaxed text-ink-2">
+                {txReview.description}
+              </p>
 
-            <div className="inset space-y-2 p-4 text-xs">
-              <div className="flex justify-between gap-4">
-                <span className="text-ink-3">Operation</span>
-                <span className="font-mono text-info">
-                  {txReview.prepared.operation}
-                </span>
+              <div className="inset space-y-2 p-4 text-xs">
+                <div className="flex justify-between gap-4">
+                  <span className="text-ink-3">Operation</span>
+                  <span className="font-mono text-info">
+                    {txReview.prepared.operation}
+                  </span>
+                </div>
+                {reviewAssetCode && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-ink-3">Asset</span>
+                    <span className="font-semibold text-ink">
+                      {reviewAssetCode}
+                    </span>
+                  </div>
+                )}
+                {reviewAmount && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-ink-3">Amount</span>
+                    <span className="font-mono text-ink tabular-nums">
+                      {reviewAmount}
+                    </span>
+                  </div>
+                )}
+                {reviewToken && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-ink-3">Asset contract</span>
+                    <span className="font-mono text-ink-2">
+                      {shortAddress(reviewToken, 8, 6)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between gap-4">
+                  <span className="text-ink-3">Required role</span>
+                  <span className="font-medium text-ink">
+                    {txReview.prepared.requiredRole}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span className="text-ink-3">Signer</span>
+                  <span className="font-mono text-ink">
+                    {shortAddress(txReview.prepared.sourceAccount, 8, 6)}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span className="text-ink-3">Network</span>
+                  <span className="font-mono text-ink">
+                    {txReview.prepared.network}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span className="text-ink-3">Contract</span>
+                  <span className="font-mono text-ink-2">
+                    {shortAddress(txReview.prepared.contractId, 8, 6)}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span className="text-ink-3">Est. network fee (XLM stroops)</span>
+                  <span className="text-ink tabular-nums">
+                    {txReview.prepared.estimatedFeeStroops}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span className="text-ink-3">Simulated ledger</span>
+                  <span className="text-ink tabular-nums">
+                    {txReview.prepared.latestLedger}
+                  </span>
+                </div>
               </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-ink-3">Required role</span>
-                <span className="font-medium text-ink">
-                  {txReview.prepared.requiredRole}
-                </span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-ink-3">Signer</span>
-                <span className="font-mono text-ink">
-                  {shortAddress(txReview.prepared.sourceAccount, 8, 6)}
-                </span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-ink-3">Network</span>
-                <span className="font-mono text-ink">
-                  {txReview.prepared.network}
-                </span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-ink-3">Contract</span>
-                <span className="font-mono text-ink-2">
-                  {shortAddress(txReview.prepared.contractId, 8, 6)}
-                </span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-ink-3">Est. fee (stroops)</span>
-                <span className="text-ink tabular-nums">
-                  {txReview.prepared.estimatedFeeStroops}
-                </span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-ink-3">Simulated ledger</span>
-                <span className="text-ink tabular-nums">
-                  {txReview.prepared.latestLedger}
-                </span>
-              </div>
-            </div>
 
             {networkMismatch && (
               <div className="flex items-start gap-2 rounded-lg bg-warn-soft p-3 text-xs text-warn">
@@ -403,7 +452,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               </button>
             </div>
           </div>
-        )}
+          );
+        })()}
       </Modal>
 
       <Suspense fallback={null}>

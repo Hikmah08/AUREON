@@ -28,7 +28,8 @@ import {
 } from "../db/repositories.js";
 import { assertSettlementEligibility } from "../services/verification.js";
 import { requireAuth } from "../middleware/auth.js";
-import { ForbiddenError } from "../utils/errors.js";
+import { ASSET_CODES } from "../utils/assets.js";
+import { ForbiddenError, ValidationError } from "../utils/errors.js";
 import { parseAmountToStroops } from "../utils/money.js";
 import { buildPaginationMeta, sendSuccess } from "../utils/response.js";
 import {
@@ -41,11 +42,16 @@ import {
   stellarPublicKeySchema,
 } from "../utils/validation.js";
 
+const assetCodeSchema = z.enum(ASSET_CODES);
+
 const createParentBodySchema = z.object({
   owner: stellarPublicKeySchema,
   approver: stellarPublicKeySchema,
   totalBudgetUsdc: z.string().optional(),
   totalBudgetStroops: z.string().regex(/^[1-9]\d*$/).optional(),
+  assetCode: assetCodeSchema.optional(),
+  assetTokenAddress: stellarContractIdSchema.optional(),
+  tokenAddress: stellarContractIdSchema.optional(),
 }).refine(
   (d) => Boolean(d.totalBudgetUsdc || d.totalBudgetStroops),
   { message: "Provide either totalBudgetUsdc or totalBudgetStroops." },
@@ -69,6 +75,7 @@ const sourceAccountBodySchema = z.object({
 const fundParentBodySchema = z.object({
   sourceAccount: stellarPublicKeySchema,
   tokenAddress: stellarContractIdSchema.optional(),
+  assetCode: assetCodeSchema.optional(),
   amountUsdc: z.string().optional(),
   amountStroops: z.string().regex(/^[1-9]\d*$/).optional(),
 });
@@ -153,11 +160,21 @@ export async function orderRoutes(app: FastifyInstance) {
     const body = parseOrThrow(createParentBodySchema, request.body);
     requireWallet(request, body.owner, "parent owner");
     const totalBudgetStroops = resolveStroops(body.totalBudgetUsdc, body.totalBudgetStroops);
+    if (
+      body.assetTokenAddress &&
+      body.tokenAddress &&
+      body.assetTokenAddress !== body.tokenAddress
+    ) {
+      throw new ValidationError("Conflicting asset token contract addresses supplied.");
+    }
+    const requestedTokenAddress = body.assetTokenAddress ?? body.tokenAddress;
 
     const tx = await buildCreateParentTx({
       owner: body.owner,
       approver: body.approver,
       totalBudgetStroops,
+      ...(body.assetCode ? { assetCode: body.assetCode } : {}),
+      ...(requestedTokenAddress ? { assetTokenAddress: requestedTokenAddress } : {}),
     });
 
     await recordAuditLog({
@@ -167,7 +184,12 @@ export async function orderRoutes(app: FastifyInstance) {
       resourceId: null,
       requestId: request.id,
       ipAddress: request.ip,
-      details: { approver: body.approver, totalBudgetStroops: totalBudgetStroops.toString() },
+      details: {
+        approver: body.approver,
+        totalBudgetStroops: totalBudgetStroops.toString(),
+        assetCode: tx.assetCode,
+        assetTokenAddress: tx.assetTokenAddress,
+      },
     });
 
     return sendSuccess(reply, tx, { statusCode: 201 });
@@ -229,42 +251,53 @@ export async function orderRoutes(app: FastifyInstance) {
     const auditEntries = await listAuditLogsByResource("parent_order", String(parentId));
 
     // Synthesize authoritative on-chain milestone summary from verified contract state
-    const milestones: Array<{ type: string; label: string; status: string; amountUsdc?: string }> = [
+    const milestones: Array<{
+      type: string;
+      label: string;
+      status: string;
+      amountUsdc?: string;
+      assetCode?: string;
+    }> = [
       {
         type: "parent_created",
-        label: `Parent #${parent.id} created with ${parent.total_budget_usdc} USDC budget`,
+        label: `Parent #${parent.id} created with ${parent.total_budget_usdc} ${parent.asset_code} budget`,
         status: "recorded",
+        assetCode: parent.asset_code,
       },
     ];
     if (BigInt(parent.funded_amount) > 0n) {
       milestones.push({
         type: "parent_funded",
-        label: `Escrow funded with ${parent.funded_amount_usdc} USDC`,
+        label: `Escrow funded with ${parent.funded_amount_usdc} ${parent.asset_code}`,
         status: "confirmed",
         amountUsdc: parent.funded_amount_usdc,
+        assetCode: parent.asset_code,
       });
     }
     for (const child of children) {
       milestones.push({
         type: "child_status",
-        label: `Child #${child.id} (${child.budget_usdc} USDC) — ${child.status}`,
+        label: `Child #${child.id} (${child.budget_usdc} ${child.asset_code}) — ${child.status}`,
         status: child.status.toLowerCase(),
         amountUsdc: child.budget_usdc,
+        assetCode: child.asset_code,
       });
     }
     if (BigInt(parent.refunded_amount) > 0n) {
       milestones.push({
         type: "parent_refunded",
-        label: `Unallocated reserve refunded: ${parent.refunded_amount_usdc} USDC`,
+        label: `Unallocated reserve refunded: ${parent.refunded_amount_usdc} ${parent.asset_code}`,
         status: "confirmed",
         amountUsdc: parent.refunded_amount_usdc,
+        assetCode: parent.asset_code,
       });
     }
     if (parent.status === "Closed") {
       milestones.push({
         type: "parent_closed",
-        label: `Parent #${parent.id} closed with 0.00 USDC remaining escrow`,
+        label: `Parent #${parent.id} closed with 0.00 ${parent.asset_code} remaining escrow`,
         status: "closed",
+        assetCode: parent.asset_code,
       });
     }
 
@@ -289,6 +322,7 @@ export async function orderRoutes(app: FastifyInstance) {
       parentId,
       sourceAccount: body.sourceAccount,
       ...(body.tokenAddress ? { tokenAddress: body.tokenAddress } : {}),
+      ...(body.assetCode ? { assetCode: body.assetCode } : {}),
       ...(amountStroops !== undefined ? { amountStroops } : {}),
     });
 

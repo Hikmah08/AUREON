@@ -11,7 +11,7 @@ import {
   ShieldAlert,
   Upload,
 } from "lucide-react";
-import { api, formatBytes, shortAddress } from "@/lib/api";
+import { api, formatBytes, resolveOrderAsset, shortAddress } from "@/lib/api";
 import type {
   ChildOrder,
   EvidenceChildResponse,
@@ -302,13 +302,22 @@ export default function EvidencePage() {
         address,
         rec.sha256_hash,
       );
+      const child = children.find((item) => item.id === rec.child_onchain_id);
+      const asset = child ? resolveOrderAsset(child) : null;
       openTxReview({
         prepared,
         title: `Record evidence hash — Child #${rec.child_onchain_id}`,
-        description: `Anchor SHA-256 digest ${rec.sha256_hash.slice(0, 16)}… on-chain via submit_work. Select the exact file hash reviewed by the founder.`,
+        description: `Anchor SHA-256 digest ${rec.sha256_hash.slice(0, 16)}… on-chain via submit_work${
+          asset ? ` for the ${asset.code} escrow assignment` : ""
+        }. Select the exact file hash reviewed by the founder.`,
         childId: rec.child_onchain_id,
+        ...(asset
+          ? { assetCode: asset.code, assetTokenAddress: asset.token }
+          : {}),
         onSuccess: () => {
-          setNotice("On-chain evidence hash recorded.");
+          setNotice(
+            `On-chain evidence hash recorded${asset ? ` for ${asset.code} assignment` : ""}.`,
+          );
           void reload();
         },
       });

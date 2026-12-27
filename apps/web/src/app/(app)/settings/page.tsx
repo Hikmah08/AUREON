@@ -16,12 +16,18 @@ import {
 import {
   api,
   ApiError,
+  ASSET_CODES,
   CONTRACT_ID,
   EXPECTED_NETWORK,
   USDC_CONTRACT_ID,
+  XLM_CONTRACT_ID,
+  assetCodeForToken,
+  formatAssetAmount,
   shortAddress,
+  tokenForAsset,
 } from "@/lib/api";
 import type {
+  AssetCode,
   AuthSession,
   ContractMetadata,
   ReputationProfile,
@@ -47,6 +53,28 @@ interface ApiHealthView {
   status: string;
   network?: string;
   database: { configured: boolean; connected: boolean; latencyMs?: number; error?: string };
+}
+
+function formatBalanceResult(
+  result: PromiseSettledResult<{
+    balanceUsdc: string;
+    assetCode?: AssetCode;
+    tokenAddress?: string;
+  }>,
+  requestedCode: AssetCode,
+): string {
+  if (result.status !== "fulfilled" || result.value?.balanceUsdc === undefined) {
+    return "Unavailable";
+  }
+  const actualCode =
+    result.value.assetCode ??
+    (result.value.tokenAddress
+      ? assetCodeForToken(result.value.tokenAddress)
+      : requestedCode);
+  if (actualCode !== requestedCode) {
+    return "Unavailable";
+  }
+  return formatAssetAmount(result.value.balanceUsdc, requestedCode);
 }
 
 export default function SettingsPage() {
@@ -76,7 +104,10 @@ export default function SettingsPage() {
   const [rpcHealth, setRpcHealth] = useState<StellarHealthResponse | null>(null);
   const [contract, setContract] = useState<ContractMetadata | null>(null);
   const [session, setSession] = useState<AuthSession | null>(null);
-  const [usdcBalance, setUsdcBalance] = useState<string | null>(null);
+  const [assetBalances, setAssetBalances] = useState<Record<AssetCode, string | null>>({
+    USDC: null,
+    XLM: null,
+  });
   const [reputation, setReputation] = useState<ReputationProfile | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const loading = !apiHealthChecked;
@@ -146,18 +177,24 @@ export default function SettingsPage() {
     }
 
     if (address) {
-      const [bal, rep] = await Promise.allSettled([
-        api.getBalance(address),
+      const [usdcBal, xlmBal, rep] = await Promise.allSettled([
+        api.getBalance(address, {
+          assetCode: "USDC",
+          tokenAddress: tokenForAsset("USDC"),
+        }),
+        api.getBalance(address, {
+          assetCode: "XLM",
+          tokenAddress: tokenForAsset("XLM"),
+        }),
         api.getReputation(address),
       ]);
-      setUsdcBalance(
-        bal.status === "fulfilled" && bal.value?.balanceUsdc !== undefined
-          ? `${bal.value.balanceUsdc} USDC`
-          : "Unavailable",
-      );
+      setAssetBalances({
+        USDC: formatBalanceResult(usdcBal, "USDC"),
+        XLM: formatBalanceResult(xlmBal, "XLM"),
+      });
       setReputation(rep.status === "fulfilled" ? rep.value : null);
     } else {
-      setUsdcBalance(null);
+      setAssetBalances({ USDC: null, XLM: null });
       setReputation(null);
     }
   }, [address, authToken]);
@@ -184,21 +221,28 @@ export default function SettingsPage() {
     }
 
     if (address) {
-      Promise.allSettled([api.getBalance(address), api.getReputation(address)]).then(
-        ([bal, rep]) => {
-          if (!active) return;
-          setUsdcBalance(
-            bal.status === "fulfilled" && bal.value?.balanceUsdc !== undefined
-              ? `${bal.value.balanceUsdc} USDC`
-              : "Unavailable",
-          );
-          setReputation(rep.status === "fulfilled" ? rep.value : null);
-        },
-      );
+      Promise.allSettled([
+        api.getBalance(address, {
+          assetCode: "USDC",
+          tokenAddress: tokenForAsset("USDC"),
+        }),
+        api.getBalance(address, {
+          assetCode: "XLM",
+          tokenAddress: tokenForAsset("XLM"),
+        }),
+        api.getReputation(address),
+      ]).then(([usdcBal, xlmBal, rep]) => {
+        if (!active) return;
+        setAssetBalances({
+          USDC: formatBalanceResult(usdcBal, "USDC"),
+          XLM: formatBalanceResult(xlmBal, "XLM"),
+        });
+        setReputation(rep.status === "fulfilled" ? rep.value : null);
+      });
     } else {
       Promise.resolve().then(() => {
         if (!active) return;
-        setUsdcBalance(null);
+        setAssetBalances({ USDC: null, XLM: null });
         setReputation(null);
       });
     }
@@ -225,6 +269,23 @@ export default function SettingsPage() {
     : apiHealth
       ? apiHealth.status
       : "Unreachable";
+
+  const reputationSummary = reputation?.verifiedOnchainSummary ?? {};
+  const settledByAsset = reputationSummary.settledByAsset as
+    | Record<AssetCode, { stroops: string; formatted: string }>
+    | undefined;
+  const legacySettledUsdc =
+    typeof reputationSummary.totalSettledUsdc === "string" ||
+    typeof reputationSummary.totalSettledUsdc === "number"
+      ? String(reputationSummary.totalSettledUsdc)
+      : null;
+  const reputationSummaryEntries = Object.entries(reputationSummary).filter(
+    ([key, value]) =>
+      key !== "settledByAsset" &&
+      key !== "totalSettledStroops" &&
+      key !== "totalSettledUsdc" &&
+      typeof value !== "object",
+  );
 
   return (
     <div className="page-shell">
@@ -302,14 +363,19 @@ export default function SettingsPage() {
                     {network || "Unknown"}
                   </span>
                 </div>
-                <div className="inset flex flex-wrap items-center justify-between gap-2 p-3.5">
-                  <span className="text-ink-3">
-                    {EXPECTED_NETWORK === "MAINNET" ? "Mainnet" : "Testnet"} USDC balance
-                  </span>
-                  <span className="font-mono text-ok">
-                    {usdcBalance || "Loading…"}
-                  </span>
-                </div>
+                {ASSET_CODES.map((code) => (
+                  <div
+                    key={code}
+                    className="inset flex flex-wrap items-center justify-between gap-2 p-3.5"
+                  >
+                    <span className="text-ink-3">
+                      {EXPECTED_NETWORK === "MAINNET" ? "Mainnet" : "Testnet"} {code} balance
+                    </span>
+                    <span className="font-mono text-ok">
+                      {assetBalances[code] || "Loading…"}
+                    </span>
+                  </div>
+                ))}
               </>
             )}
           </div>
@@ -560,6 +626,13 @@ export default function SettingsPage() {
             <span className="text-ink-3">USDC asset contract</span>
             <AddressChip address={contract?.usdcContractId || USDC_CONTRACT_ID} type="contract" />
           </div>
+          <div className="inset flex flex-wrap items-center justify-between gap-2 p-3.5 md:col-span-2">
+            <span className="text-ink-3">XLM SAC asset contract</span>
+            <AddressChip
+              address={contract?.xlmContractId || contract?.assets?.XLM || XLM_CONTRACT_ID}
+              type="contract"
+            />
+          </div>
         </div>
       </section>
 
@@ -584,11 +657,29 @@ export default function SettingsPage() {
                   On-chain summary
                 </p>
                 <div className="mt-2 space-y-1">
-                  {Object.entries(reputation.verifiedOnchainSummary ?? {}).map(([k, v]) => (
+                  {reputationSummaryEntries.map(([k, v]) => (
                     <KeyValue key={k} label={k.replace(/_/g, " ")} mono>
                       {String(v)}
                     </KeyValue>
                   ))}
+                  {settledByAsset ? (
+                    ASSET_CODES.map((code) => (
+                      <KeyValue
+                        key={`settled-${code}`}
+                        label={`Settled ${code}`}
+                        mono
+                      >
+                        {formatAssetAmount(
+                          settledByAsset[code]?.formatted ?? "0.00",
+                          code,
+                        )}
+                      </KeyValue>
+                    ))
+                  ) : legacySettledUsdc ? (
+                    <KeyValue label="Settled USDC" mono>
+                      {`${legacySettledUsdc} USDC`}
+                    </KeyValue>
+                  ) : null}
                 </div>
               </div>
               <div className="inset p-3.5">

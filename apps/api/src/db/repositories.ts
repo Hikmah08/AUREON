@@ -32,12 +32,15 @@ export async function upsertParentIndex(parent: ParentOrder, contractId: string,
   await dbQuery(
       `INSERT INTO parent_orders (
         onchain_id, contract_id, network, owner_address, approver_address,
-        token_address, total_budget_stroops, funded_amount_stroops,
+        token_address, asset_code, asset_token_address,
+        total_budget_stroops, funded_amount_stroops,
         allocated_budget_stroops, settled_amount_stroops, refunded_amount_stroops,
         open_child_count, status, last_synced_at, updated_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,NOW(),NOW())
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,NOW(),NOW())
       ON CONFLICT (onchain_id) DO UPDATE SET
         token_address = EXCLUDED.token_address,
+        asset_code = EXCLUDED.asset_code,
+        asset_token_address = EXCLUDED.asset_token_address,
         funded_amount_stroops = EXCLUDED.funded_amount_stroops,
         allocated_budget_stroops = EXCLUDED.allocated_budget_stroops,
         settled_amount_stroops = EXCLUDED.settled_amount_stroops,
@@ -53,6 +56,8 @@ export async function upsertParentIndex(parent: ParentOrder, contractId: string,
         parent.owner,
         parent.approver,
         parent.token_address,
+        parent.asset_code,
+        parent.asset_token_address,
         parent.total_budget,
         parent.funded_amount,
         parent.allocated_budget,

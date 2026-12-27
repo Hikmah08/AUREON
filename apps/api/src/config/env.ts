@@ -1,10 +1,12 @@
 import { X509Certificate } from "node:crypto";
 import { z } from "zod";
+import {
+  DEFAULT_USDC_CONTRACT_ID,
+  DEFAULT_XLM_CONTRACT_ID,
+} from "../utils/assets.js";
 
 const DEFAULT_CONTRACT_ID =
   "CDKCNHEUSOG7FRRNDDS2KFS7XII3CN4ESPGVUE4E2DX46NUKQMTTYKEH";
-const DEFAULT_USDC_CONTRACT_ID =
-  "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
 
 const envSchema = z.object({
   NODE_ENV: z
@@ -39,6 +41,10 @@ const envSchema = z.object({
     .string()
     .regex(/^C[A-Z2-7]{55}$/, "Invalid Stellar USDC contract ID")
     .default(DEFAULT_USDC_CONTRACT_ID),
+  STELLAR_XLM_CONTRACT_ID: z
+    .string()
+    .regex(/^C[A-Z2-7]{55}$/, "Invalid Stellar XLM SAC contract ID")
+    .default(DEFAULT_XLM_CONTRACT_ID),
   STELLAR_RPC_TIMEOUT_MS: z.coerce
     .number()
     .int()

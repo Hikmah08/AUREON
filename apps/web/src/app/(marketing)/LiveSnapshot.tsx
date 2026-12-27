@@ -3,8 +3,14 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { RefreshCw } from "lucide-react";
-import { api, formatUsdcFromStroops, shortAddress } from "@/lib/api";
-import type { OverviewMetrics } from "@/lib/types";
+import {
+  api,
+  ASSET_CODES,
+  formatAmountFromStroops,
+  getOverviewAssetTotals,
+  shortAddress,
+} from "@/lib/api";
+import type { AssetCode, OverviewMetrics } from "@/lib/types";
 
 type Snapshot = { overview: OverviewMetrics | null; failed: boolean };
 
@@ -35,6 +41,21 @@ export function LiveSnapshot() {
     setSnapshot(await read());
     setLoading(false);
   }, []);
+
+  const assetTotals = overview ? getOverviewAssetTotals(overview) : null;
+  const visibleAssets: AssetCode[] = assetTotals
+    ? ASSET_CODES.filter((code) => {
+        const entry = assetTotals[code];
+        return (
+          entry.totalBudgetStroops !== "0" ||
+          entry.totalFundedStroops !== "0" ||
+          entry.totalSettledStroops !== "0" ||
+          entry.totalRefundedStroops !== "0" ||
+          entry.totalEscrowRemainingStroops !== "0"
+        );
+      })
+    : [];
+  if (visibleAssets.length === 0) visibleAssets.push("USDC");
 
   return (
     <div>
@@ -79,22 +100,41 @@ export function LiveSnapshot() {
         </div>
       ) : (
         <>
-          <dl className="mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              ["Total funded escrow", overview.totalFundedStroops],
-              ["Paid to providers", overview.totalSettledStroops],
-              ["Refunded to owners", overview.totalRefundedStroops],
-              ["Still in escrow", overview.totalEscrowRemainingStroops],
-            ].map(([label, amount]) => (
-              <div key={label} className="flex flex-col-reverse border-l border-line-strong pl-5">
-                <dt className="mt-1 text-[15px] text-ink-2">{label}</dt>
-                <dd className="font-display text-[44px] leading-none tracking-[-0.04em] text-ink">
-                  {formatUsdcFromStroops(amount)}
-                  <span className="ml-1.5 text-base tracking-normal text-ink-3">USDC</span>
-                </dd>
-              </div>
-            ))}
-          </dl>
+          {assetTotals &&
+            visibleAssets.map((code) => {
+              const entry = assetTotals[code];
+              return (
+                <div key={code} className="mt-8">
+                  {visibleAssets.length > 1 && (
+                    <p className="mb-4 flex items-center gap-2 text-xs text-ink-3">
+                      <span className="chip">{code}</span>
+                      {code === "XLM" ? "Native XLM SAC escrow" : "USDC escrow"}
+                    </p>
+                  )}
+                  <dl className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+                    {[
+                      ["Total funded escrow", entry.totalFundedStroops],
+                      ["Paid to providers", entry.totalSettledStroops],
+                      ["Refunded to owners", entry.totalRefundedStroops],
+                      ["Still in escrow", entry.totalEscrowRemainingStroops],
+                    ].map(([label, amount]) => (
+                      <div
+                        key={label}
+                        className="flex flex-col-reverse border-l border-line-strong pl-5"
+                      >
+                        <dt className="mt-1 text-[15px] text-ink-2">{label}</dt>
+                        <dd className="font-display text-[44px] leading-none tracking-[-0.04em] text-ink">
+                          {formatAmountFromStroops(amount)}
+                          <span className="ml-1.5 text-base tracking-normal text-ink-3">
+                            {code}
+                          </span>
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              );
+            })}
           <p className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-3">
             <span>
               {overview.parentCount} parent orders, {overview.childCount} child orders

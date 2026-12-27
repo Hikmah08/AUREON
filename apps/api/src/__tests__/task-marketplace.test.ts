@@ -50,6 +50,8 @@ const fakeParent: ParentOrder = {
   open_child_count: 0,
   status: "Active",
   token_address: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+  asset_code: "USDC",
+  asset_token_address: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
   total_budget_usdc: "1000.00",
   funded_amount_usdc: "1000.00",
   allocated_budget_usdc: "0.00",
@@ -105,6 +107,8 @@ function fakeChild(overrides: Partial<ChildOrder> = {}): ChildOrder {
     dispute_reason: null,
     dispute_resolution: null,
     dispute_resolution_label: null,
+    asset_code: "USDC",
+    asset_token_address: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
     explorer_url:
       "https://stellar.expert/explorer/testnet/contract/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
     source: "stellar-soroban",

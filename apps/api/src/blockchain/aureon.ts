@@ -10,6 +10,10 @@ import {
 } from "@stellar/stellar-sdk";
 import { getConfig } from "../config/env.js";
 import {
+  getParentAssetMetadata,
+  getParentAssetMetadataMany,
+} from "../db/parentAssetStore.js";
+import {
   ContractCallError,
   ForbiddenError,
   NotFoundError,
@@ -18,12 +22,20 @@ import {
   mapStellarError,
 } from "../utils/errors.js";
 import { formatStroopsToUsdc } from "../utils/money.js";
+import type { AssetCode } from "../utils/assets.js";
+import {
+  resolveFundingToken,
+  resolveEffectiveParentAsset,
+  resolveSelectedAsset,
+  type SelectedAsset,
+} from "./assets.js";
 import {
   normalizeChildOrder,
   normalizeParentOrder,
   serializeScValue,
 } from "./serializers.js";
 import type {
+  AssetOverviewTotals,
   ChildOrder,
   ContractCounters,
   DisputeResolution,
@@ -79,6 +91,11 @@ export async function getStellarHealth() {
       rpcUrl: config.STELLAR_RPC_URL,
       contractId: config.STELLAR_CONTRACT_ID,
       usdcContractId: config.STELLAR_USDC_CONTRACT_ID,
+      xlmContractId: config.STELLAR_XLM_CONTRACT_ID,
+      assetContracts: {
+        USDC: config.STELLAR_USDC_CONTRACT_ID,
+        XLM: config.STELLAR_XLM_CONTRACT_ID,
+      },
       latencyMs: Date.now() - startedAt,
       rpc: health,
     };
@@ -125,11 +142,7 @@ export async function getContractCounters(): Promise<ContractCounters> {
   }
 }
 
-/**
- * Calls read-only `get_parent(parent_id)` on the deployed AUREON Soroban contract
- * using `@stellar/stellar-sdk` v17 `rpc.Server.queryContract` (with RustResult & enum unwrapping).
- */
-export async function getParent(parentId: number): Promise<ParentOrder> {
+async function fetchParentRaw(parentId: number): Promise<ParentOrder> {
   const config = getConfig();
   const server = getRpcServer();
 
@@ -155,10 +168,7 @@ export async function getParent(parentId: number): Promise<ParentOrder> {
   }
 }
 
-/**
- * Calls read-only `get_child(child_id)` on the deployed AUREON Soroban contract.
- */
-export async function getChild(childId: number): Promise<ChildOrder> {
+async function fetchChildRaw(childId: number): Promise<ChildOrder> {
   const config = getConfig();
   const server = getRpcServer();
 
@@ -184,6 +194,56 @@ export async function getChild(childId: number): Promise<ChildOrder> {
   }
 }
 
+function applyParentAsset(parent: ParentOrder, asset: SelectedAsset): ParentOrder {
+  return {
+    ...parent,
+    asset_code: asset.assetCode,
+    asset_token_address: asset.assetTokenAddress,
+  };
+}
+
+function applyChildAsset(child: ChildOrder, asset: SelectedAsset): ChildOrder {
+  return {
+    ...child,
+    asset_code: asset.assetCode,
+    asset_token_address: asset.assetTokenAddress,
+  };
+}
+
+function resolveParentWithMetadata(
+  parent: ParentOrder,
+  metadata: { assetCode: AssetCode | string; assetTokenAddress: string } | null | undefined,
+): ParentOrder {
+  return applyParentAsset(
+    parent,
+    resolveEffectiveParentAsset(parent.token_address, metadata),
+  );
+}
+
+/**
+ * Calls read-only `get_parent(parent_id)` on the deployed AUREON Soroban contract
+ * using `@stellar/stellar-sdk` v17 `rpc.Server.queryContract` (with RustResult & enum unwrapping).
+ * Asset metadata is merged from the persisted creation record when the parent is unfunded.
+ */
+export async function getParent(parentId: number): Promise<ParentOrder> {
+  const parent = await fetchParentRaw(parentId);
+  const metadata = await getParentAssetMetadata(parentId);
+  return resolveParentWithMetadata(parent, metadata);
+}
+
+/**
+ * Calls read-only `get_child(child_id)` on the deployed AUREON Soroban contract.
+ * Children inherit the token/asset of their Parent Order.
+ */
+export async function getChild(childId: number): Promise<ChildOrder> {
+  const child = await fetchChildRaw(childId);
+  const parent = await getParent(child.parent_id);
+  return applyChildAsset(child, {
+    assetCode: parent.asset_code,
+    assetTokenAddress: parent.asset_token_address,
+  });
+}
+
 /**
  * Enumerates all existing on-chain parent orders using instance storage `ParentCounter`.
  */
@@ -198,23 +258,25 @@ export async function listParents(): Promise<ParentOrder[]> {
     (_, index) => index + 1,
   );
 
-  const settled = await Promise.allSettled(ids.map((id) => getParent(id)));
-  const parents: ParentOrder[] = [];
+  const settled = await Promise.allSettled(ids.map((id) => fetchParentRaw(id)));
+  const rawParents: ParentOrder[] = [];
   for (const result of settled) {
     if (result.status === "fulfilled") {
-      parents.push(result.value);
+      rawParents.push(result.value);
     } else if (!(result.reason instanceof ContractCallError && result.reason.statusCode === 404)) {
       throw result.reason;
     }
   }
 
+  const metadataMap = await getParentAssetMetadataMany(rawParents.map((parent) => parent.id));
+  const parents = rawParents.map((parent) =>
+    resolveParentWithMetadata(parent, metadataMap.get(parent.id)),
+  );
+
   return parents.sort((a, b) => b.id - a.id);
 }
 
-/**
- * Enumerates all existing on-chain child orders using instance storage `ChildCounter`.
- */
-export async function listChildren(): Promise<ChildOrder[]> {
+async function listChildrenRaw(): Promise<ChildOrder[]> {
   const counters = await getContractCounters();
   if (counters.totalChildrenCreated === 0) {
     return [];
@@ -225,7 +287,7 @@ export async function listChildren(): Promise<ChildOrder[]> {
     (_, index) => index + 1,
   );
 
-  const settled = await Promise.allSettled(ids.map((id) => getChild(id)));
+  const settled = await Promise.allSettled(ids.map((id) => fetchChildRaw(id)));
   const children: ChildOrder[] = [];
   for (const result of settled) {
     if (result.status === "fulfilled") {
@@ -238,45 +300,114 @@ export async function listChildren(): Promise<ChildOrder[]> {
   return children.sort((a, b) => b.id - a.id);
 }
 
+function decorateChildrenWithParents(
+  children: ChildOrder[],
+  parents: Map<number, ParentOrder>,
+): ChildOrder[] {
+  return children.map((child) => {
+    const parent = parents.get(child.parent_id);
+    if (!parent) return child;
+    return applyChildAsset(child, {
+      assetCode: parent.asset_code,
+      assetTokenAddress: parent.asset_token_address,
+    });
+  });
+}
+
+/**
+ * Enumerates all existing on-chain child orders using instance storage `ChildCounter`.
+ */
+export async function listChildren(): Promise<ChildOrder[]> {
+  const rawChildren = await listChildrenRaw();
+  if (rawChildren.length === 0) return [];
+
+  const parentIds = Array.from(new Set(rawChildren.map((child) => child.parent_id)));
+  const parents = await Promise.all(parentIds.map((id) => getParent(id)));
+  const parentMap = new Map(parents.map((parent) => [parent.id, parent]));
+  return decorateChildrenWithParents(rawChildren, parentMap);
+}
+
 export async function getParentWithChildren(parentId: number): Promise<{
   parent: ParentOrder;
   children: ChildOrder[];
 }> {
-  const [parent, allChildren] = await Promise.all([
+  const [parent, rawChildren] = await Promise.all([
     getParent(parentId),
-    listChildren(),
+    listChildrenRaw(),
   ]);
 
-  const children = allChildren
-    .filter((child) => child.parent_id === parentId)
-    .sort((a, b) => a.id - b.id);
+  const children = decorateChildrenWithParents(
+    rawChildren.filter((child) => child.parent_id === parentId),
+    new Map([[parent.id, parent]]),
+  ).sort((a, b) => a.id - b.id);
 
   return { parent, children };
 }
 
-export async function getOverview(): Promise<OverviewMetrics> {
-  const config = getConfig();
-  const [health, parents, children] = await Promise.all([
-    getStellarHealth(),
-    listParents(),
-    listChildren(),
-  ]);
-
-  let totalBudget = 0n;
-  let totalFunded = 0n;
-  let totalAllocated = 0n;
-  let totalSettled = 0n;
-  let totalRefunded = 0n;
-  let totalEscrowRemaining = 0n;
+export function aggregateParentTotalsByAsset(
+  parents: ParentOrder[],
+): Record<AssetCode, AssetOverviewTotals> {
+  const zeroTotals = () => ({
+    budget: 0n,
+    funded: 0n,
+    allocated: 0n,
+    settled: 0n,
+    refunded: 0n,
+    escrowRemaining: 0n,
+  });
+  const totalsByAsset: Record<AssetCode, ReturnType<typeof zeroTotals>> = {
+    USDC: zeroTotals(),
+    XLM: zeroTotals(),
+  };
 
   for (const parent of parents) {
-    totalBudget += BigInt(parent.total_budget);
-    totalFunded += BigInt(parent.funded_amount);
-    totalAllocated += BigInt(parent.allocated_budget);
-    totalSettled += BigInt(parent.settled_amount);
-    totalRefunded += BigInt(parent.refunded_amount);
-    totalEscrowRemaining += BigInt(parent.remaining_escrow);
+    const bucket = totalsByAsset[parent.asset_code];
+    bucket.budget += BigInt(parent.total_budget);
+    bucket.funded += BigInt(parent.funded_amount);
+    bucket.allocated += BigInt(parent.allocated_budget);
+    bucket.settled += BigInt(parent.settled_amount);
+    bucket.refunded += BigInt(parent.refunded_amount);
+    bucket.escrowRemaining += BigInt(parent.remaining_escrow);
   }
+
+  const formatAssetTotals = (
+    assetCode: AssetCode,
+    totals: ReturnType<typeof zeroTotals>,
+  ): AssetOverviewTotals => ({
+    assetCode,
+    totalBudgetStroops: totals.budget.toString(),
+    totalFundedStroops: totals.funded.toString(),
+    totalAllocatedStroops: totals.allocated.toString(),
+    totalSettledStroops: totals.settled.toString(),
+    totalRefundedStroops: totals.refunded.toString(),
+    totalEscrowRemainingStroops: totals.escrowRemaining.toString(),
+    totalBudget: formatStroopsToUsdc(totals.budget),
+    totalFunded: formatStroopsToUsdc(totals.funded),
+    totalAllocated: formatStroopsToUsdc(totals.allocated),
+    totalSettled: formatStroopsToUsdc(totals.settled),
+    totalRefunded: formatStroopsToUsdc(totals.refunded),
+    totalEscrowRemaining: formatStroopsToUsdc(totals.escrowRemaining),
+  });
+
+  return {
+    USDC: formatAssetTotals("USDC", totalsByAsset.USDC),
+    XLM: formatAssetTotals("XLM", totalsByAsset.XLM),
+  };
+}
+
+export async function getOverview(): Promise<OverviewMetrics> {
+  const config = getConfig();
+  const [health, parents, rawChildren] = await Promise.all([
+    getStellarHealth(),
+    listParents(),
+    listChildrenRaw(),
+  ]);
+
+  const parentMap = new Map(parents.map((parent) => [parent.id, parent]));
+  const children = decorateChildrenWithParents(rawChildren, parentMap);
+  const assets = aggregateParentTotalsByAsset(parents);
+  // Legacy top-level fields remain USDC-denominated for backward compatibility.
+  const usdcTotals = assets.USDC;
 
   const activeParentCount = parents.filter((p) => p.status === "Active").length;
   const closedParentCount = parents.filter((p) => p.status === "Closed").length;
@@ -305,18 +436,19 @@ export async function getOverview(): Promise<OverviewMetrics> {
     cancelledChildCount,
     disputedChildCount,
     rejectedChildCount,
-    totalBudgetStroops: totalBudget.toString(),
-    totalFundedStroops: totalFunded.toString(),
-    totalAllocatedStroops: totalAllocated.toString(),
-    totalSettledStroops: totalSettled.toString(),
-    totalRefundedStroops: totalRefunded.toString(),
-    totalEscrowRemainingStroops: totalEscrowRemaining.toString(),
-    totalBudgetUsdc: formatStroopsToUsdc(totalBudget),
-    totalFundedUsdc: formatStroopsToUsdc(totalFunded),
-    totalAllocatedUsdc: formatStroopsToUsdc(totalAllocated),
-    totalSettledUsdc: formatStroopsToUsdc(totalSettled),
-    totalRefundedUsdc: formatStroopsToUsdc(totalRefunded),
-    totalEscrowRemainingUsdc: formatStroopsToUsdc(totalEscrowRemaining),
+    totalBudgetStroops: usdcTotals.totalBudgetStroops,
+    totalFundedStroops: usdcTotals.totalFundedStroops,
+    totalAllocatedStroops: usdcTotals.totalAllocatedStroops,
+    totalSettledStroops: usdcTotals.totalSettledStroops,
+    totalRefundedStroops: usdcTotals.totalRefundedStroops,
+    totalEscrowRemainingStroops: usdcTotals.totalEscrowRemainingStroops,
+    totalBudgetUsdc: usdcTotals.totalBudget,
+    totalFundedUsdc: usdcTotals.totalFunded,
+    totalAllocatedUsdc: usdcTotals.totalAllocated,
+    totalSettledUsdc: usdcTotals.totalSettled,
+    totalRefundedUsdc: usdcTotals.totalRefunded,
+    totalEscrowRemainingUsdc: usdcTotals.totalEscrowRemaining,
+    assets,
     disputesRequiringAttention,
     recentParents: parents.slice(0, 10),
     recentChildren: children.slice(0, 10),
@@ -327,10 +459,21 @@ export async function getOverview(): Promise<OverviewMetrics> {
 export async function getTokenBalance(
   accountAddress: string,
   tokenAddress?: string,
-): Promise<{ tokenAddress: string; accountAddress: string; balanceStroops: string; balanceUsdc: string }> {
+  assetCode?: string,
+): Promise<{
+  tokenAddress: string;
+  assetCode: AssetCode;
+  accountAddress: string;
+  balanceStroops: string;
+  balanceUsdc: string;
+}> {
   const config = getConfig();
   const server = getRpcServer();
-  const targetToken = tokenAddress ?? config.STELLAR_USDC_CONTRACT_ID;
+  const selected = resolveSelectedAsset(
+    { assetCode, tokenAddress },
+    config,
+  );
+  const targetToken = selected.assetTokenAddress;
 
   try {
     const { result } = await server.queryContract(
@@ -342,6 +485,7 @@ export async function getTokenBalance(
     const rawBalance = BigInt(result as bigint | string | number);
     return {
       tokenAddress: targetToken,
+      assetCode: selected.assetCode,
       accountAddress,
       balanceStroops: rawBalance.toString(),
       balanceUsdc: formatStroopsToUsdc(rawBalance),
@@ -435,8 +579,18 @@ export async function buildCreateParentTx(input: {
   owner: string;
   approver: string;
   totalBudgetStroops: bigint;
+  assetCode?: string;
+  assetTokenAddress?: string;
 }): Promise<PreparedTransaction> {
-  return prepareContractTransaction({
+  const config = getConfig();
+  const selected = resolveSelectedAsset(
+    {
+      assetCode: input.assetCode,
+      tokenAddress: input.assetTokenAddress,
+    },
+    config,
+  );
+  const prepared = await prepareContractTransaction({
     operation: "create_parent",
     sourceAccount: input.owner,
     requiredSigner: input.owner,
@@ -447,6 +601,11 @@ export async function buildCreateParentTx(input: {
       nativeToScVal(input.totalBudgetStroops, { type: "i128" }),
     ],
   });
+  return {
+    ...prepared,
+    assetCode: selected.assetCode,
+    assetTokenAddress: selected.assetTokenAddress,
+  };
 }
 
 export async function buildCreateChildTx(input: {
@@ -458,7 +617,7 @@ export async function buildCreateChildTx(input: {
   const parent = await getParent(input.parentId);
   assertExpectedSigner(input.sourceAccount, parent.owner, "parent owner");
 
-  return prepareContractTransaction({
+  const prepared = await prepareContractTransaction({
     operation: "create_child",
     sourceAccount: input.sourceAccount,
     requiredSigner: parent.owner,
@@ -469,22 +628,34 @@ export async function buildCreateChildTx(input: {
       nativeToScVal(input.budgetStroops, { type: "i128" }),
     ],
   });
+  return {
+    ...prepared,
+    assetCode: parent.asset_code,
+    assetTokenAddress: parent.asset_token_address,
+  };
 }
 
 export async function buildFundParentTx(input: {
   parentId: number;
   sourceAccount: string;
   tokenAddress?: string;
+  assetCode?: string;
   amountStroops?: bigint;
 }): Promise<PreparedTransaction> {
-  const config = getConfig();
   const parent = await getParent(input.parentId);
   assertExpectedSigner(input.sourceAccount, parent.owner, "parent owner");
 
-  const token = input.tokenAddress ?? config.STELLAR_USDC_CONTRACT_ID;
+  const parentAsset: SelectedAsset = {
+    assetCode: parent.asset_code,
+    assetTokenAddress: parent.asset_token_address,
+  };
+  const token = resolveFundingToken(parentAsset, {
+    assetCode: input.assetCode,
+    tokenAddress: input.tokenAddress,
+  });
   const amount = input.amountStroops ?? BigInt(parent.total_budget);
 
-  return prepareContractTransaction({
+  const prepared = await prepareContractTransaction({
     operation: "fund_parent",
     sourceAccount: input.sourceAccount,
     requiredSigner: parent.owner,
@@ -495,6 +666,11 @@ export async function buildFundParentTx(input: {
       nativeToScVal(amount, { type: "i128" }),
     ],
   });
+  return {
+    ...prepared,
+    assetCode: parentAsset.assetCode,
+    assetTokenAddress: parentAsset.assetTokenAddress,
+  };
 }
 
 export async function buildSubmitWorkTx(input: {

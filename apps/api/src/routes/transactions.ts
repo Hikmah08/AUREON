@@ -14,6 +14,12 @@ import {
 import crypto from "node:crypto";
 import { getConfig } from "../config/env.js";
 import { dbQuery, isDatabaseConfigured } from "../db/pool.js";
+import { saveParentAssetMetadata } from "../db/parentAssetStore.js";
+import {
+  parseCreatedParentId,
+  resolveSelectedAsset,
+} from "../blockchain/assets.js";
+import { ASSET_CODES } from "../utils/assets.js";
 import { requireAuth } from "../middleware/auth.js";
 import {
   listTransactionsFromDb,
@@ -26,6 +32,7 @@ import {
   parseOrThrow,
   positiveIntIdSchema,
   stellarAddressSchema,
+  stellarContractIdSchema,
   stellarPublicKeySchema,
   txHashSchema,
 } from "../utils/validation.js";
@@ -35,7 +42,7 @@ import {
   saveEnhancedDispute,
 } from "../db/workflowStore.js";
 import { scheduleDisputeDeadlines } from "../services/deadlines.js";
-import { ForbiddenError } from "../utils/errors.js";
+import { ForbiddenError, ValidationError } from "../utils/errors.js";
 
 const submitTxBodySchema = z.object({
   signedXdr: z.string().min(20).max(20000),
@@ -45,6 +52,9 @@ const submitTxBodySchema = z.object({
   senderAddress: stellarAddressSchema.optional(),
   recipientAddress: stellarAddressSchema.optional(),
   amountStroops: z.string().regex(/^\d+$/).optional(),
+  assetCode: z.enum(ASSET_CODES).optional(),
+  assetTokenAddress: stellarContractIdSchema.optional(),
+  tokenAddress: stellarContractIdSchema.optional(),
   waitForConfirmation: z.boolean().optional(),
   disputeId: z.string().uuid().optional(),
   disputeReason: z.string().min(1).max(500).optional(),
@@ -144,6 +154,26 @@ export async function transactionRoutes(app: FastifyInstance) {
     schema: { tags: ["Transactions"], summary: "Submit a wallet-signed Soroban transaction XDR" },
   }, async (request, reply) => {
     const body = parseOrThrow(submitTxBodySchema, request.body);
+    if (
+      body.assetTokenAddress &&
+      body.tokenAddress &&
+      body.assetTokenAddress !== body.tokenAddress
+    ) {
+      throw new ValidationError("Conflicting asset token contract addresses supplied.");
+    }
+    const requestedTokenAddress = body.assetTokenAddress ?? body.tokenAddress;
+    const selectedAsset =
+      body.operation === "create_parent" ||
+      body.assetCode !== undefined ||
+      requestedTokenAddress !== undefined
+        ? resolveSelectedAsset(
+            {
+              assetCode: body.assetCode,
+              tokenAddress: requestedTokenAddress,
+            },
+            config,
+          )
+        : null;
 
     const result = await submitSignedTransaction(body.signedXdr, {
       waitForConfirmation: body.waitForConfirmation ?? true,
@@ -182,11 +212,33 @@ export async function transactionRoutes(app: FastifyInstance) {
         senderAddress: body.senderAddress ?? null,
         recipientAddress: body.recipientAddress ?? null,
         amountStroops: body.amountStroops ?? null,
+        assetCode: selectedAsset?.assetCode ?? null,
+        assetTokenAddress: selectedAsset?.assetTokenAddress ?? null,
         disputeId: body.disputeId ?? null,
         disputeReason: body.disputeReason ?? null,
         disputeEvidenceRefs: body.disputeEvidenceRefs ?? [],
       },
     });
+
+    if (
+      result.status === "SUCCESS" &&
+      body.operation === "create_parent" &&
+      selectedAsset
+    ) {
+      const createdParentId = parseCreatedParentId(result.returnValue);
+      if (createdParentId) {
+        await saveParentAssetMetadata({
+          parentOnchainId: createdParentId,
+          assetCode: selectedAsset.assetCode,
+          assetTokenAddress: selectedAsset.assetTokenAddress,
+        });
+      } else {
+        request.log.warn(
+          { txHash: result.hash, returnValue: result.returnValue },
+          "create_parent succeeded without a decodable parent ID; asset metadata not persisted",
+        );
+      }
+    }
 
     await recordAuditLog({
       actorAddress: body.senderAddress ?? request.authUser?.sub ?? null,
@@ -300,6 +352,31 @@ export async function transactionRoutes(app: FastifyInstance) {
         successful++;
         reconciled++;
 
+        if (row.operation === "create_parent") {
+          const createdParentId = parseCreatedParentId(status.returnValue);
+          if (createdParentId) {
+            const payload = row.operation_payload ?? {};
+            const selectedAsset = resolveSelectedAsset(
+              {
+                assetCode:
+                  typeof payload.assetCode === "string"
+                    ? payload.assetCode
+                    : undefined,
+                tokenAddress:
+                  typeof payload.assetTokenAddress === "string"
+                    ? payload.assetTokenAddress
+                    : undefined,
+              },
+              config,
+            );
+            await saveParentAssetMetadata({
+              parentOnchainId: createdParentId,
+              assetCode: selectedAsset.assetCode,
+              assetTokenAddress: selectedAsset.assetTokenAddress,
+            });
+          }
+        }
+
         if (row.operation === "raise_dispute" && row.child_onchain_id) {
           const payload = row.operation_payload ?? {};
           const disputeId =
@@ -412,17 +489,24 @@ export async function transactionRoutes(app: FastifyInstance) {
   });
 
   app.get("/balances/:address", {
-    schema: { tags: ["Transactions"], summary: "Get USDC token balance for a Stellar address" },
+    schema: { tags: ["Transactions"], summary: "Get USDC or XLM token balance for a Stellar address" },
   }, async (request, reply) => {
     const { address } = parseOrThrow(
       z.object({ address: stellarAddressSchema }),
       request.params,
     );
     const query = parseOrThrow(
-      z.object({ tokenAddress: stellarAddressSchema.optional() }),
+      z.object({
+        tokenAddress: stellarContractIdSchema.optional(),
+        assetCode: z.enum(ASSET_CODES).optional(),
+      }),
       request.query,
     );
-    const balance = await getTokenBalance(address, query.tokenAddress);
+    const balance = await getTokenBalance(
+      address,
+      query.tokenAddress,
+      query.assetCode,
+    );
     return sendSuccess(reply, balance);
   });
 

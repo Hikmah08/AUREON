@@ -321,7 +321,7 @@ export default function TransactionsPage() {
                 <th>Status</th>
                 <th>Source account</th>
                 <th className="text-right">Ledger</th>
-                <th className="text-right">Fee (stroops)</th>
+                <th className="text-right">Network fee (XLM stroops)</th>
                 <th className="text-right">Ops</th>
                 <th>Timestamp</th>
                 <th className="text-right">Explorer</th>

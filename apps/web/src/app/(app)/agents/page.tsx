@@ -11,7 +11,13 @@ import {
   ShieldCheck,
   UserRound,
 } from "lucide-react";
-import { api, formatUsdcFromStroops, isValidStellarAddress } from "@/lib/api";
+import {
+  api,
+  ASSET_CODES,
+  formatAssetFromStroops,
+  isValidStellarAddress,
+  resolveOrderAsset,
+} from "@/lib/api";
 import type {
   ChildOrder,
   OnchainParticipant,
@@ -328,10 +334,20 @@ export default function AgentsPage() {
                       </p>
                     </div>
                     <div>
-                      <p className="text-ink-3">Total settled</p>
-                      <p className="mt-1 text-ink tabular-nums">
-                        {formatUsdcFromStroops(p.settled_amount_stroops)} USDC
-                      </p>
+                      <p className="text-ink-3">Settled balances</p>
+                      {p.settled_by_asset ? (
+                        <div className="mt-1 space-y-0.5 text-ink tabular-nums">
+                          {ASSET_CODES.map((code) => (
+                            <p key={code}>
+                              {formatAssetFromStroops(p.settled_by_asset?.[code] ?? "0", code)}
+                            </p>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="mt-1 text-ink tabular-nums">
+                          {formatAssetFromStroops(p.settled_amount_stroops, "USDC")}
+                        </p>
+                      )}
                     </div>
                   </div>
                   <button
@@ -494,7 +510,8 @@ export default function AgentsPage() {
                     )}
                     {activity.ownedParents.map((p) => (
                       <Link key={p.id} href={`/orders/${p.id}`} className="link block font-mono">
-                        Parent #{p.id} · {p.status} · {p.total_budget_usdc} USDC
+                        Parent #{p.id} · {p.status} · {p.total_budget_usdc}{" "}
+                        {resolveOrderAsset(p).code}
                       </Link>
                     ))}
                   </div>
@@ -528,7 +545,8 @@ export default function AgentsPage() {
                         href={`/orders/${c.parent_id}`}
                         className="link block font-mono"
                       >
-                        Child #{c.id} · {c.status} · {c.budget_usdc} USDC
+                        Child #{c.id} · {c.status} · {c.budget_usdc}{" "}
+                        {resolveOrderAsset(c).code}
                       </Link>
                     ))}
                   </div>

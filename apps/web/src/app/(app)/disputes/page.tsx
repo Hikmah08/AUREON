@@ -13,7 +13,7 @@ import {
   Scale,
   ShieldAlert,
 } from "lucide-react";
-import { api, shortAddress } from "@/lib/api";
+import { api, resolveOrderAsset, shortAddress } from "@/lib/api";
 import type {
   DisputeDetailResponse,
   DisputeListItem,
@@ -154,18 +154,25 @@ export default function DisputesPage() {
         return;
       }
       const prepared = await api.prepareResolveDispute(child.id, wallet, resolution);
+      const asset = resolveOrderAsset(child);
       setResolveTarget(null);
       openTxReview({
         prepared,
         title: `Resolve dispute — Child #${child.id}`,
         description:
           resolution === "ReleasePayment"
-            ? `Release ${child.budget_usdc} USDC from escrow to the provider. This decision is final on-chain.`
-            : `Uphold the rejection and return ${child.budget_usdc} USDC to the parent escrow. This decision is final on-chain.`,
+            ? `Release ${child.budget_usdc} ${asset.code} from escrow to the provider. This decision is final on-chain.`
+            : `Uphold the rejection and return ${child.budget_usdc} ${asset.code} to the parent escrow. This decision is final on-chain.`,
         parentId: child.parent_id,
         childId: child.id,
+        assetCode: asset.code,
+        assetTokenAddress: asset.token,
+        amountStroops: child.budget,
+        amountDisplay: `${child.budget_usdc} ${asset.code}`,
         onSuccess: () => {
-          setNotice(`Dispute resolution (${resolution}) confirmed on-chain for Child #${child.id}.`);
+          setNotice(
+            `Dispute resolution (${resolution}) confirmed on-chain for Child #${child.id} in ${asset.code}.`,
+          );
           void reload();
           if (selectedChildId === child.id) void loadDetail(child.id);
         },
@@ -310,7 +317,7 @@ export default function DisputesPage() {
                     <div className="flex items-center gap-3">
                       <AddressChip address={child.provider} label="Provider" />
                       <span className="text-sm font-semibold text-ink tabular-nums">
-                        {child.budget_usdc} USDC
+                        {child.budget_usdc} {resolveOrderAsset(child).code}
                       </span>
                     </div>
                   </div>
@@ -710,8 +717,8 @@ export default function DisputesPage() {
           <div className="space-y-4">
             <p className="text-[13px] leading-relaxed text-ink-2">
               {resolveTarget.resolution === "ReleasePayment"
-                ? `You are about to release ${resolveTarget.child.budget_usdc} USDC to the provider wallet ${shortAddress(resolveTarget.child.provider)}.`
-                : `You are about to uphold the rejection and return ${resolveTarget.child.budget_usdc} USDC to the parent escrow.`}
+                ? `You are about to release ${resolveTarget.child.budget_usdc} ${resolveOrderAsset(resolveTarget.child).code} to the provider wallet ${shortAddress(resolveTarget.child.provider)}.`
+                : `You are about to uphold the rejection and return ${resolveTarget.child.budget_usdc} ${resolveOrderAsset(resolveTarget.child).code} to the parent escrow.`}
             </p>
             <div className="inset p-3.5 text-xs text-ink-2">
               <p>

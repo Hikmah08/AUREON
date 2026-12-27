@@ -64,7 +64,7 @@ export async function agentRoutes(app: FastifyInstance) {
         roles: Set<string>;
         parent_ids: number[];
         child_ids: number[];
-        settled_usdc_total: bigint;
+        settled_by_asset: Record<"USDC" | "XLM", bigint>;
       }
     >();
 
@@ -76,7 +76,7 @@ export async function agentRoutes(app: FastifyInstance) {
           roles: new Set(),
           parent_ids: [],
           child_ids: [],
-          settled_usdc_total: 0n,
+          settled_by_asset: { USDC: 0n, XLM: 0n },
         };
         participantMap.set(address, entry);
       }
@@ -91,7 +91,7 @@ export async function agentRoutes(app: FastifyInstance) {
     for (const c of children) {
       const entry = touch(c.provider, "provider");
       entry.child_ids.push(c.id);
-      entry.settled_usdc_total += BigInt(c.settled_amount);
+      entry.settled_by_asset[c.asset_code] += BigInt(c.settled_amount);
     }
 
     const onchainParticipants = Array.from(participantMap.values()).map((entry) => ({
@@ -99,7 +99,11 @@ export async function agentRoutes(app: FastifyInstance) {
       roles: Array.from(entry.roles),
       parent_ids: Array.from(new Set(entry.parent_ids)),
       child_ids: Array.from(new Set(entry.child_ids)),
-      settled_amount_stroops: entry.settled_usdc_total.toString(),
+      settled_amount_stroops: entry.settled_by_asset.USDC.toString(),
+      settled_by_asset: {
+        USDC: entry.settled_by_asset.USDC.toString(),
+        XLM: entry.settled_by_asset.XLM.toString(),
+      },
       source: "stellar-soroban" as const,
     }));
 

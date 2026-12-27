@@ -17,6 +17,7 @@ import {
 } from "../utils/errors.js";
 import { parseAmountToStroops } from "../utils/money.js";
 import { getConfig } from "../config/env.js";
+import { resolveAgreementPaymentAsset } from "../blockchain/assets.js";
 import type {
   AcceptanceCriterion,
   AgreementConfirmation,
@@ -148,7 +149,11 @@ export async function createAgreement(
 
   const now = new Date().toISOString();
   const agreementId = crypto.randomUUID();
-  const paymentAsset = input.paymentAsset ?? config.STELLAR_USDC_CONTRACT_ID;
+  const paymentAsset = await resolveAgreementPaymentAsset(
+    input.parentOnchainId,
+    input.paymentAsset,
+    config,
+  );
   const reviewPeriodHours = input.reviewPeriodHours ?? config.DEFAULT_REVIEW_PERIOD_HOURS;
   const revisionAllowance = input.revisionAllowance ?? 2;
   const revisionWindowHours =

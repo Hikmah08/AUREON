@@ -3,8 +3,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Layers, Plus, RefreshCw, Search } from "lucide-react";
-import { api, isValidStellarAddress, isPositiveUsdc } from "@/lib/api";
-import type { ParentOrder } from "@/lib/types";
+import {
+  api,
+  ASSET_CODES,
+  formatAssetAmount,
+  isValidStellarAddress,
+  isPositiveAssetAmount,
+  resolveOrderAsset,
+  tokenForAsset,
+} from "@/lib/api";
+import type { AssetCode, ParentOrder } from "@/lib/types";
 import { useWallet } from "@/components/WalletProvider";
 import {
   AddressChip,
@@ -31,6 +39,7 @@ export default function OrdersPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [approver, setApprover] = useState("");
   const [budget, setBudget] = useState("20");
+  const [assetCode, setAssetCode] = useState<AssetCode>("USDC");
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -91,13 +100,27 @@ export default function OrdersPage() {
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  const totals = useMemo(
-    () => ({
-      budget: parents.reduce((sum, p) => sum + Number(p.total_budget_usdc), 0),
-      funded: parents.reduce((sum, p) => sum + Number(p.funded_amount_usdc), 0),
-      settled: parents.reduce((sum, p) => sum + Number(p.settled_amount_usdc), 0),
-    }),
-    [parents],
+  const totalsByAsset = useMemo(() => {
+    const totals: Record<
+      AssetCode,
+      { budget: number; funded: number; settled: number; count: number }
+    > = {
+      USDC: { budget: 0, funded: 0, settled: 0, count: 0 },
+      XLM: { budget: 0, funded: 0, settled: 0, count: 0 },
+    };
+    for (const parent of parents) {
+      const { code } = resolveOrderAsset(parent);
+      const entry = totals[code];
+      entry.count += 1;
+      entry.budget += Number(parent.total_budget_usdc);
+      entry.funded += Number(parent.funded_amount_usdc);
+      entry.settled += Number(parent.settled_amount_usdc);
+    }
+    return totals;
+  }, [parents]);
+
+  const activeAssets = ASSET_CODES.filter(
+    (code) => totalsByAsset[code].count > 0,
   );
 
   function openCreate() {
@@ -112,8 +135,10 @@ export default function OrdersPage() {
       setFormError("Enter a valid Stellar approver address (G…).");
       return;
     }
-    if (!isPositiveUsdc(budget)) {
-      setFormError("Budget must be a positive USDC amount with up to 7 decimals.");
+    if (!isPositiveAssetAmount(budget)) {
+      setFormError(
+        `Budget must be a positive ${assetCode} amount with up to 7 decimals.`,
+      );
       return;
     }
     setSubmitting(true);
@@ -132,14 +157,24 @@ export default function OrdersPage() {
         owner: wallet,
         approver: approver.trim(),
         totalBudgetUsdc: budget.trim(),
+        assetCode,
+        assetTokenAddress: tokenForAsset(assetCode),
       });
+      const assetTokenAddress =
+        prepared.assetTokenAddress ?? tokenForAsset(assetCode);
       setCreateOpen(false);
       openTxReview({
         prepared,
         title: "Create Parent Order",
-        description: `Establish a new commercial obligation with a ${budget} USDC budget and approver ${approver.slice(0, 8)}….`,
+        description: `Establish a new commercial obligation with a ${formatAssetAmount(
+          budget.trim(),
+          assetCode,
+        )} budget and approver ${approver.slice(0, 8)}….`,
+        assetCode,
+        assetTokenAddress,
+        amountDisplay: formatAssetAmount(budget.trim(), assetCode),
         onSuccess: () => {
-          setNotice("Parent order created on-chain.");
+          setNotice(`Parent order created on-chain with ${assetCode} escrow.`);
           void reload();
         },
       });
@@ -175,25 +210,32 @@ export default function OrdersPage() {
       />
 
       {parents.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="inset flex items-center justify-between px-4 py-3 text-xs">
-            <span className="text-ink-3">Total budget</span>
-            <span className="text-ink tabular-nums">
-              {totals.budget.toFixed(2)} USDC
-            </span>
-          </div>
-          <div className="inset flex items-center justify-between px-4 py-3 text-xs">
-            <span className="text-ink-3">Funded escrow</span>
-            <span className="text-ink tabular-nums">
-              {totals.funded.toFixed(2)} USDC
-            </span>
-          </div>
-          <div className="inset flex items-center justify-between px-4 py-3 text-xs">
-            <span className="text-ink-3">Settled to providers</span>
-            <span className="text-ink tabular-nums">
-              {totals.settled.toFixed(2)} USDC
-            </span>
-          </div>
+        <div className="space-y-3">
+          {activeAssets.map((code) => {
+            const totals = totalsByAsset[code];
+            return (
+              <div key={code} className="grid gap-3 sm:grid-cols-3">
+                <div className="inset flex items-center justify-between px-4 py-3 text-xs">
+                  <span className="text-ink-3">Total budget ({code})</span>
+                  <span className="text-ink tabular-nums">
+                    {totals.budget.toFixed(2)} {code}
+                  </span>
+                </div>
+                <div className="inset flex items-center justify-between px-4 py-3 text-xs">
+                  <span className="text-ink-3">Funded escrow ({code})</span>
+                  <span className="text-ink tabular-nums">
+                    {totals.funded.toFixed(2)} {code}
+                  </span>
+                </div>
+                <div className="inset flex items-center justify-between px-4 py-3 text-xs">
+                  <span className="text-ink-3">Settled to providers ({code})</span>
+                  <span className="text-ink tabular-nums">
+                    {totals.settled.toFixed(2)} {code}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -254,10 +296,11 @@ export default function OrdersPage() {
       ) : (
         <>
           <div className="table-shell">
-            <table className="data-table min-w-[920px]">
+            <table className="data-table min-w-[1000px]">
               <thead>
                 <tr>
                   <th>Order</th>
+                  <th>Asset</th>
                   <th>Status</th>
                   <th>Owner</th>
                   <th>Approver</th>
@@ -269,40 +312,46 @@ export default function OrdersPage() {
                 </tr>
               </thead>
               <tbody>
-                {paged.map((p) => (
-                  <tr key={p.id}>
-                    <td className="font-semibold text-ink">#{p.id}</td>
-                    <td>
-                      <StatusBadge status={p.status} />
-                    </td>
-                    <td>
-                      <AddressChip address={p.owner} />
-                    </td>
-                    <td>
-                      <AddressChip address={p.approver} />
-                    </td>
-                    <td className="text-right text-ink tabular-nums">
-                      {p.total_budget_usdc}
-                    </td>
-                    <td className="text-right text-ink tabular-nums">
-                      {p.funded_amount_usdc}
-                    </td>
-                    <td className="text-right text-ink tabular-nums">
-                      {p.settled_amount_usdc}
-                    </td>
-                    <td className="text-right text-ink-2 tabular-nums">
-                      {p.refunded_amount_usdc}
-                    </td>
-                    <td className="text-right">
-                      <Link
-                        href={`/orders/${p.id}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-line-strong px-3 py-1.5 text-xs text-ink transition hover:border-info-line hover:text-info"
-                      >
-                        Inspect <ArrowRight className="h-3 w-3" />
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
+                {paged.map((p) => {
+                  const { code } = resolveOrderAsset(p);
+                  return (
+                    <tr key={p.id}>
+                      <td className="font-semibold text-ink">#{p.id}</td>
+                      <td>
+                        <span className="chip">{code}</span>
+                      </td>
+                      <td>
+                        <StatusBadge status={p.status} />
+                      </td>
+                      <td>
+                        <AddressChip address={p.owner} />
+                      </td>
+                      <td>
+                        <AddressChip address={p.approver} />
+                      </td>
+                      <td className="text-right text-ink tabular-nums">
+                        {p.total_budget_usdc} {code}
+                      </td>
+                      <td className="text-right text-ink tabular-nums">
+                        {p.funded_amount_usdc} {code}
+                      </td>
+                      <td className="text-right text-ink tabular-nums">
+                        {p.settled_amount_usdc} {code}
+                      </td>
+                      <td className="text-right text-ink-2 tabular-nums">
+                        {p.refunded_amount_usdc} {code}
+                      </td>
+                      <td className="text-right">
+                        <Link
+                          href={`/orders/${p.id}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-line-strong px-3 py-1.5 text-xs text-ink transition hover:border-info-line hover:text-info"
+                        >
+                          Inspect <ArrowRight className="h-3 w-3" />
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -369,8 +418,48 @@ export default function OrdersPage() {
           </div>
 
           <div>
+            <span className="label" id="parent-asset-label">
+              Escrow asset
+            </span>
+            <div
+              role="radiogroup"
+              aria-labelledby="parent-asset-label"
+              className="grid grid-cols-2 gap-2"
+            >
+              {ASSET_CODES.map((code) => {
+                const selected = assetCode === code;
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setAssetCode(code)}
+                    className={`rounded-lg border px-3 py-2.5 text-left text-xs transition ${
+                      selected
+                        ? "border-info-line bg-info-soft text-info"
+                        : "border-line bg-inset text-ink-2 hover:border-line-strong hover:text-ink"
+                    }`}
+                  >
+                    <span className="block font-semibold">{code}</span>
+                    <span className="mt-0.5 block text-[11px] opacity-80">
+                      {code === "XLM"
+                        ? "Native Stellar XLM (SAC)"
+                        : "Circle Testnet USDC"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="field-hint">
+              Funding, child orders, settlement and refunds for this Parent Order use only the
+              selected asset. Assets are never combined.
+            </p>
+          </div>
+
+          <div>
             <label className="label" htmlFor="parent-budget">
-              Total budget (USDC)
+              Total budget ({assetCode})
             </label>
             <input
               id="parent-budget"
@@ -383,7 +472,7 @@ export default function OrdersPage() {
               inputMode="decimal"
             />
             <p className="field-hint">
-              Child allocations can never exceed this budget cap on-chain.
+              Child allocations can never exceed this {assetCode} budget cap on-chain.
             </p>
           </div>
 

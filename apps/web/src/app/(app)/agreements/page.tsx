@@ -16,12 +16,14 @@ import {
 } from "lucide-react";
 import {
   api,
-  formatUsdcFromStroops,
+  formatAssetFromStroops,
   isValidStellarAddress,
-  isPositiveUsdc,
+  isPositiveAssetAmount,
+  resolveAgreementAsset,
+  resolveOrderAsset,
   shortAddress,
 } from "@/lib/api";
-import type { AgreementRecord, VerificationCategory } from "@/lib/types";
+import type { AgreementRecord, AssetCode, VerificationCategory } from "@/lib/types";
 import { useWallet } from "@/components/WalletProvider";
 import {
   AddressChip,
@@ -70,6 +72,7 @@ export default function AgreementsPage() {
   const [reviewHours, setReviewHours] = useState("120");
   const [revisionAllowance, setRevisionAllowance] = useState("2");
   const [category, setCategory] = useState<VerificationCategory>("research_analysis");
+  const [parentAssetCode, setParentAssetCode] = useState<AssetCode | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -107,6 +110,29 @@ export default function AgreementsPage() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!createOpen) return;
+    const id = Number(parentId);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      return;
+    }
+    let active = true;
+    const timer = setTimeout(() => {
+      api
+        .getParent(id)
+        .then((parent) => {
+          if (active) setParentAssetCode(resolveOrderAsset(parent).code);
+        })
+        .catch(() => {
+          if (active) setParentAssetCode(null);
+        });
+    }, 350);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [createOpen, parentId]);
 
   const sorted = useMemo(
     () => [...agreements].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)),
@@ -228,8 +254,10 @@ export default function AgreementsPage() {
       setFormError("Description must be at least 10 characters.");
       return;
     }
-    if (!isPositiveUsdc(budget)) {
-      setFormError("Budget must be a positive USDC amount.");
+    if (!isPositiveAssetAmount(budget)) {
+      setFormError(
+        `Budget must be a positive ${parentAssetCode ?? "token"} amount with up to 7 decimals.`,
+      );
       return;
     }
     const days = Number(deadlineDays);
@@ -384,6 +412,7 @@ export default function AgreementsPage() {
             );
             const canConfirm =
               ag.status !== "active" && ag.status !== "completed" && ag.status !== "cancelled";
+            const agreementAssetCode = resolveAgreementAsset(latest.paymentAsset);
             const isOpen = Boolean(expanded[ag.id]);
             const isParty = Boolean(
               address && (address === ag.ownerAddress || address === ag.providerAddress),
@@ -409,7 +438,7 @@ export default function AgreementsPage() {
                   </div>
                   <div className="text-right">
                     <div className="text-sm font-semibold text-ink tabular-nums">
-                      {formatUsdcFromStroops(latest.budgetStroops)} USDC
+                      {formatAssetFromStroops(latest.budgetStroops, agreementAssetCode)}
                     </div>
                     <div className="mt-1 flex items-center justify-end gap-2 text-xs text-ink-3">
                       {ag.parentOnchainId > 0 && (
@@ -636,7 +665,10 @@ export default function AgreementsPage() {
               <input
                 id="ag-parent"
                 value={parentId}
-                onChange={(e) => setParentId(e.target.value)}
+                onChange={(e) => {
+                  setParentId(e.target.value);
+                  setParentAssetCode(null);
+                }}
                 required
                 inputMode="numeric"
                 className="input input-mono"
@@ -849,7 +881,7 @@ export default function AgreementsPage() {
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
               <label className="label" htmlFor="ag-budget">
-                Budget (USDC)
+                Budget ({parentAssetCode ?? "Parent Order asset"})
               </label>
               <input
                 id="ag-budget"
@@ -859,6 +891,10 @@ export default function AgreementsPage() {
                 inputMode="decimal"
                 className="input input-mono"
               />
+              <p className="field-hint">
+                Uses the selected Parent Order&apos;s asset (USDC or XLM). Mismatched assets are
+                rejected by the backend.
+              </p>
             </div>
             <div>
               <label className="label" htmlFor="ag-days">

@@ -17,7 +17,7 @@ import {
   setApiAuthToken,
   setApiUnauthorizedHandler,
 } from "@/lib/api";
-import type { PreparedTransaction, SubmittedTransactionResult } from "@/lib/types";
+import type { AssetCode, PreparedTransaction, SubmittedTransactionResult } from "@/lib/types";
 import {
   DEFAULT_WALLET_ID,
   connectWalletWithKit,
@@ -39,6 +39,9 @@ export interface TxReviewState {
   parentId?: number;
   childId?: number;
   amountStroops?: string;
+  amountDisplay?: string;
+  assetCode?: AssetCode;
+  assetTokenAddress?: string;
   recipientAddress?: string;
   onSuccess?: (result: SubmittedTransactionResult) => void;
 }
@@ -383,6 +386,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         networkPassphrase: txReview.prepared.networkPassphrase,
       });
 
+      const assetCode = txReview.assetCode ?? txReview.prepared.assetCode;
+      const assetTokenAddress =
+        txReview.assetTokenAddress ?? txReview.prepared.assetTokenAddress;
       const submitted = await api.submitSignedTx({
         signedXdr: signedTxXdr,
         operation: txReview.prepared.operation,
@@ -391,6 +397,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         senderAddress: txReview.prepared.sourceAccount,
         ...(txReview.recipientAddress ? { recipientAddress: txReview.recipientAddress } : {}),
         ...(txReview.amountStroops ? { amountStroops: txReview.amountStroops } : {}),
+        ...(assetCode ? { assetCode } : {}),
+        ...(assetTokenAddress ? { assetTokenAddress } : {}),
         ...(txReview.prepared.disputeId ? { disputeId: txReview.prepared.disputeId } : {}),
         ...(txReview.prepared.disputeReason
           ? { disputeReason: txReview.prepared.disputeReason }
@@ -400,13 +408,18 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           : {}),
       });
 
-      setLastTxResult(submitted);
-      if (submitted.status === "SUCCESS" && txReview.onSuccess) {
-        txReview.onSuccess(submitted);
+      const confirmedResult: SubmittedTransactionResult = {
+        ...submitted,
+        ...(assetCode ? { assetCode } : {}),
+        ...(txReview.amountDisplay ? { amountDisplay: txReview.amountDisplay } : {}),
+      };
+      setLastTxResult(confirmedResult);
+      if (confirmedResult.status === "SUCCESS" && txReview.onSuccess) {
+        txReview.onSuccess(confirmedResult);
       }
       setTxReview(null);
-      if (submitted.status === "PENDING") {
-        void trackTransaction(submitted.hash);
+      if (confirmedResult.status === "PENDING") {
+        void trackTransaction(confirmedResult.hash);
       }
     } catch (error) {
       setWalletError(formatWalletError(error));

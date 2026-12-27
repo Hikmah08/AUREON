@@ -314,6 +314,11 @@ export async function buildApp(options?: { logger?: boolean }) {
       name: "AUREON Engine",
       contractId: config.STELLAR_CONTRACT_ID,
       usdcContractId: config.STELLAR_USDC_CONTRACT_ID,
+      xlmContractId: config.STELLAR_XLM_CONTRACT_ID,
+      assets: {
+        USDC: config.STELLAR_USDC_CONTRACT_ID,
+        XLM: config.STELLAR_XLM_CONTRACT_ID,
+      },
       network: config.STELLAR_NETWORK,
       networkPassphrase: config.STELLAR_NETWORK_PASSPHRASE,
       rpcUrl: config.STELLAR_RPC_URL,

@@ -1,9 +1,11 @@
 "use client";
 
+import type { AssetCode } from "@/lib/types";
+
 const RADIUS = 48;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-const formatUsdc = (value: bigint) =>
+const formatAmount = (value: bigint) =>
   (Number(value) / 10_000_000).toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -15,11 +17,13 @@ export function FundFlowChart({
   settled,
   refunded,
   remaining,
+  assetCode = "USDC",
 }: {
   funded: bigint;
   settled: bigint;
   refunded: bigint;
   remaining: bigint;
+  assetCode?: AssetCode;
 }) {
   const share = (value: bigint) =>
     funded > BigInt(0) ? Number((value * BigInt(10000)) / funded) / 100 : 0;
@@ -71,7 +75,9 @@ export function FundFlowChart({
                 {item.label}
               </dt>
               <dd className="flex gap-3 whitespace-nowrap tabular-nums">
-                <span className="hidden text-ink-3 @md:inline">{formatUsdc(item.value)} USDC</span>
+                <span className="hidden text-ink-3 @md:inline">
+                  {formatAmount(item.value)} {assetCode}
+                </span>
                 <span className="w-12 text-right text-ink">{item.percent.toFixed(1)}%</span>
               </dd>
             </div>

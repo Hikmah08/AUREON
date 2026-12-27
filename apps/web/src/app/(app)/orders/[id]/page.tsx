@@ -14,7 +14,16 @@ import {
   Undo2,
   XCircle,
 } from "lucide-react";
-import { api, isValidStellarAddress, isPositiveUsdc, shortAddress } from "@/lib/api";
+import {
+  api,
+  formatAssetAmount,
+  formatAssetFromStroops,
+  isValidStellarAddress,
+  isPositiveAssetAmount,
+  resolveAgreementAsset,
+  resolveOrderAsset,
+  shortAddress,
+} from "@/lib/api";
 import type { AgreementRecord, ChildOrder, ParentOrder } from "@/lib/types";
 import { useWallet } from "@/components/WalletProvider";
 import {
@@ -37,6 +46,7 @@ interface Milestone {
   label: string;
   status: string;
   amountUsdc?: string;
+  assetCode?: string;
 }
 
 function ParentOrderDetailContent() {
@@ -112,6 +122,10 @@ function ParentOrderDetailContent() {
 
   const isOwner = Boolean(parent && address && address === parent.owner);
   const children: ChildOrder[] = parent?.children ?? [];
+  const parentAsset = parent ? resolveOrderAsset(parent) : null;
+  const assetCode = parentAsset?.code ?? "USDC";
+  const assetTokenAddress =
+    parentAsset?.token ?? resolveOrderAsset({ asset_code: assetCode }).token;
   const childAllocated = children
     .filter((c) => c.status !== "Cancelled")
     .reduce((sum, c) => sum + Number(c.budget_usdc), 0);
@@ -119,7 +133,7 @@ function ParentOrderDetailContent() {
   async function triggerParentAction(action: "fund" | "refund" | "close") {
     setActionError(null);
     setNotice(null);
-    if (!parent) return;
+    if (!parent || !parentAsset) return;
     setBusyAction(action);
     try {
       let wallet = address;
@@ -134,7 +148,10 @@ function ParentOrderDetailContent() {
       }
       const prepared =
         action === "fund"
-          ? await api.prepareFundParent(parent.id, wallet)
+          ? await api.prepareFundParent(parent.id, wallet, {
+              assetCode,
+              tokenAddress: assetTokenAddress,
+            })
           : action === "refund"
             ? await api.prepareRefundParent(parent.id, wallet)
             : await api.prepareCloseParent(parent.id, wallet);
@@ -144,20 +161,33 @@ function ParentOrderDetailContent() {
         title: `${action.charAt(0).toUpperCase() + action.slice(1)} Parent #${parent.id}`,
         description:
           action === "fund"
-            ? `Deposit ${parent.total_budget_usdc} USDC into escrow for Parent #${parent.id}.`
+            ? `Deposit ${formatAssetAmount(parent.total_budget_usdc, assetCode)} into escrow for Parent #${parent.id}.`
             : action === "refund"
-              ? `Return the remaining unallocated escrow of Parent #${parent.id} to the owner.`
+              ? `Return the remaining unallocated escrow of ${formatAssetAmount(parent.remaining_escrow_usdc, assetCode)} for Parent #${parent.id} to the owner.`
               : `Close Parent #${parent.id} after every obligation is resolved.`,
         parentId: parent.id,
+        assetCode,
+        assetTokenAddress:
+          prepared.assetTokenAddress ?? assetTokenAddress,
         ...(action === "fund"
-          ? { amountStroops: parent.total_budget, recipientAddress: parent.owner }
-          : {}),
+          ? {
+              amountStroops: parent.total_budget,
+              amountDisplay: formatAssetAmount(parent.total_budget_usdc, assetCode),
+              recipientAddress: parent.owner,
+            }
+          : action === "refund"
+            ? {
+                amountStroops: parent.remaining_escrow,
+                amountDisplay: formatAssetAmount(parent.remaining_escrow_usdc, assetCode),
+                recipientAddress: parent.owner,
+              }
+            : {}),
         onSuccess: () => {
           setNotice(
             action === "fund"
-              ? "Escrow funding confirmed on-chain."
+              ? `${assetCode} escrow funding confirmed on-chain.`
               : action === "refund"
-                ? "Refund confirmed on-chain."
+                ? `${assetCode} refund confirmed on-chain.`
                 : "Parent order closed on-chain.",
           );
           void reload();
@@ -178,13 +208,16 @@ function ParentOrderDetailContent() {
       setChildFormError("Enter a valid provider Stellar address (G…).");
       return;
     }
-    if (!isPositiveUsdc(childBudget)) {
-      setChildFormError("Budget must be a positive USDC amount.");
+    if (!isPositiveAssetAmount(childBudget)) {
+      setChildFormError(`Budget must be a positive ${assetCode} amount.`);
       return;
     }
-    if (Number(childBudget) > Number(parent.remaining_escrow_usdc) && Number(parent.remaining_escrow_usdc) > 0) {
+    if (
+      Number(childBudget) > Number(parent.remaining_escrow_usdc) &&
+      Number(parent.remaining_escrow_usdc) > 0
+    ) {
       setChildFormError(
-        `Budget exceeds remaining unallocated escrow (${parent.remaining_escrow_usdc} USDC).`,
+        `Budget exceeds remaining unallocated escrow (${formatAssetAmount(parent.remaining_escrow_usdc, assetCode)}).`,
       );
       return;
     }
@@ -209,11 +242,14 @@ function ParentOrderDetailContent() {
       openTxReview({
         prepared,
         title: `Delegate child under Parent #${parent.id}`,
-        description: `Allocate ${childBudget} USDC to provider ${shortAddress(providerAddr)}.`,
+        description: `Allocate ${formatAssetAmount(childBudget.trim(), assetCode)} to provider ${shortAddress(providerAddr)}.`,
         parentId: parent.id,
+        assetCode,
+        assetTokenAddress,
+        amountDisplay: formatAssetAmount(childBudget.trim(), assetCode),
         recipientAddress: providerAddr.trim(),
         onSuccess: () => {
-          setNotice("Child order created on-chain.");
+          setNotice(`Child order created on-chain using ${assetCode}.`);
           void reload();
         },
       });
@@ -275,25 +311,25 @@ function ParentOrderDetailContent() {
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <MetricCard
               label="Total budget"
-              value={`${parent.total_budget_usdc} USDC`}
-              sublabel={`${children.length} child order${children.length === 1 ? "" : "s"}`}
+              value={formatAssetAmount(parent.total_budget_usdc, assetCode)}
+              sublabel={`${assetCode} escrow cap · ${children.length} child order${children.length === 1 ? "" : "s"}`}
             />
             <MetricCard
               label="Funded escrow"
-              value={`${parent.funded_amount_usdc} USDC`}
+              value={formatAssetAmount(parent.funded_amount_usdc, assetCode)}
               accent="accent"
               sublabel={parent.funded_amount_usdc === parent.total_budget_usdc ? "Fully funded" : "Funding incomplete"}
             />
             <MetricCard
               label="Settled"
-              value={`${parent.settled_amount_usdc} USDC`}
+              value={formatAssetAmount(parent.settled_amount_usdc, assetCode)}
               accent="positive"
               sublabel={`${parent.open_child_count} open obligation${parent.open_child_count === 1 ? "" : "s"}`}
             />
             <MetricCard
               label="Refunded / Remaining"
-              value={`${parent.refunded_amount_usdc} / ${parent.remaining_escrow_usdc}`}
-              sublabel="USDC refunded / escrow left"
+              value={`${parent.refunded_amount_usdc} ${assetCode} / ${parent.remaining_escrow_usdc} ${assetCode}`}
+              sublabel={`${assetCode} refunded / escrow left`}
               accent={Number(parent.remaining_escrow_usdc) > 0 ? "caution" : "default"}
             />
           </div>
@@ -307,7 +343,7 @@ function ParentOrderDetailContent() {
                   </h2>
                   <p className="mt-1 text-xs text-ink-3">
                     Conservation: funded = settled + remaining · allocated children:{" "}
-                    {childAllocated.toFixed(2)} USDC
+                    {childAllocated.toFixed(2)} {assetCode}
                   </p>
                 </div>
               </div>
@@ -316,6 +352,7 @@ function ParentOrderDetailContent() {
                 settled={BigInt(parent.settled_amount)}
                 refunded={BigInt(parent.refunded_amount)}
                 remaining={BigInt(parent.remaining_escrow)}
+                assetCode={assetCode}
               />
             </section>
 
@@ -339,13 +376,13 @@ function ParentOrderDetailContent() {
                       onClick={() => void triggerParentAction("fund")}
                       icon={<CircleDollarSign className="h-3.5 w-3.5" />}
                     >
-                      Fund Escrow ({parent.total_budget_usdc} USDC)
+                      Fund Escrow ({formatAssetAmount(parent.total_budget_usdc, assetCode)})
                     </Button>
                   )}
                 {parent.status === "Active" &&
                   BigInt(parent.funded_amount) >= BigInt(parent.total_budget) && (
                     <div className="rounded-lg bg-ok-soft p-3 text-xs text-ok">
-                      Escrow is fully funded. Allocate child orders and activate agreements.
+                      {assetCode} escrow is fully funded. Allocate child orders and activate agreements.
                     </div>
                   )}
                 {parent.status === "Active" && (
@@ -371,7 +408,9 @@ function ParentOrderDetailContent() {
                     icon={<Undo2 className="h-3.5 w-3.5" />}
                     disabled={BigInt(parent.remaining_escrow) === BigInt(0)}
                   >
-                    Refund Remaining Escrow
+                    Refund Remaining Escrow ({
+                      formatAssetAmount(parent.remaining_escrow_usdc, assetCode)
+                    })
                   </Button>
                 )}
                 {parent.status === "Active" && (
@@ -409,7 +448,10 @@ function ParentOrderDetailContent() {
                 </div>
                 <div className="flex items-center justify-between gap-2 py-1 text-xs">
                   <span className="text-ink-3">Escrow asset</span>
-                  <AddressChip address={parent.token_address} type="contract" />
+                  <div className="flex items-center gap-2">
+                    <span className="chip">{assetCode}</span>
+                    <AddressChip address={assetTokenAddress} type="contract" />
+                  </div>
                 </div>
               </div>
             </section>
@@ -452,7 +494,12 @@ function ParentOrderDetailContent() {
                         <HashChip hash={child.evidence_hash} />
                       </div>
                       <span className="text-sm font-semibold text-ink tabular-nums">
-                        {child.budget_usdc} USDC
+                        {child.budget_usdc}{" "}
+                        {resolveOrderAsset({
+                          asset_code: child.asset_code ?? assetCode,
+                          asset_token_address:
+                            child.asset_token_address ?? assetTokenAddress,
+                        }).code}
                       </span>
                     </div>
                     {(child.rejection_reason || child.dispute_reason) && (
@@ -504,7 +551,12 @@ function ParentOrderDetailContent() {
                         </div>
                         <p className="mt-1.5 text-xs text-ink-3">
                           v{ag.currentVersion} · Child #{ag.childOnchainId ?? "unassigned"} ·{" "}
-                          {latest ? `${(Number(latest.budgetStroops) / 10_000_000).toFixed(2)} USDC` : ""}
+                          {latest
+                            ? formatAssetFromStroops(
+                                latest.budgetStroops,
+                                resolveAgreementAsset(latest.paymentAsset),
+                              )
+                            : ""}
                         </p>
                       </Link>
                     );
@@ -548,7 +600,7 @@ function ParentOrderDetailContent() {
           <div className="inset p-3 text-xs text-ink-2">
             Remaining unallocated escrow:{" "}
             <span className="font-mono text-ink">
-              {parent?.remaining_escrow_usdc ?? "0.00"} USDC
+              {formatAssetAmount(parent?.remaining_escrow_usdc, assetCode)}
             </span>
           </div>
           <div>
@@ -568,7 +620,7 @@ function ParentOrderDetailContent() {
           </div>
           <div>
             <label className="label" htmlFor="child-budget">
-              Child budget (USDC)
+              Child budget ({assetCode})
             </label>
             <input
               id="child-budget"

@@ -13,9 +13,17 @@ import {
   UserCheck,
   Wallet,
 } from "lucide-react";
-import { api, shortAddress } from "@/lib/api";
+import {
+  api,
+  ASSET_CODES,
+  formatAssetFromStroops,
+  resolveAgreementAsset,
+  resolveOrderAsset,
+  shortAddress,
+} from "@/lib/api";
 import type {
   AgreementRecord,
+  AssetCode,
   ChildOrder,
   DeadlineItem,
   EvidenceRecord,
@@ -119,10 +127,22 @@ export default function ProviderDeskPage() {
   const awaitingConfirmation = scopedAgreements.filter((a) =>
     ["proposed", "modification_requested", "amendment_proposed"].includes(a.status),
   ).length;
-  const totalSettled = scopedChildren.reduce(
-    (sum, c) => sum + Number(c.settled_amount_usdc),
-    0,
+  const settledByAsset = scopedChildren.reduce(
+    (totals, c) => {
+      const { code } = resolveOrderAsset(c);
+      totals[code] += Number(c.settled_amount_usdc);
+      return totals;
+    },
+    { USDC: 0, XLM: 0 } as Record<AssetCode, number>,
   );
+  const settledSummary =
+    ASSET_CODES.filter(
+      (code) =>
+        settledByAsset[code] > 0 ||
+        scopedChildren.some((c) => resolveOrderAsset(c).code === code),
+    )
+      .map((code) => `${settledByAsset[code].toFixed(2)} ${code} settled`)
+      .join(" · ") || "0.00 USDC settled";
   const rejectedChildren = scopedChildren.filter((c) => c.status === "Rejected");
 
   const childEvidence = useMemo(
@@ -184,14 +204,18 @@ export default function ProviderDeskPage() {
       );
       const child = disputeChild;
       setDisputeChild(null);
+      const asset = resolveOrderAsset(child);
       openTxReview({
         prepared,
         title: `Raise dispute — Child #${child.id}`,
-        description: `Record a provider dispute for Child #${child.id}. The dispute workflow record is only created after Stellar confirms the transaction.`,
+        description: `Record a provider dispute for Child #${child.id} (${child.budget_usdc} ${asset.code} budget). The dispute workflow record is only created after Stellar confirms the transaction.`,
         parentId: child.parent_id,
         childId: child.id,
+        assetCode: asset.code,
+        assetTokenAddress: asset.token,
+        amountDisplay: `${child.budget_usdc} ${asset.code}`,
         onSuccess: () => {
-          setNotice(`Dispute confirmed on-chain for Child #${child.id}.`);
+          setNotice(`Dispute confirmed on-chain for Child #${child.id} (${asset.code} escrow).`);
           void reload();
         },
       });
@@ -242,7 +266,7 @@ export default function ProviderDeskPage() {
               label="Assigned Orders"
               value={scopedChildren.length}
               icon={<UserCheck className="h-4 w-4" />}
-              sublabel={`${totalSettled.toFixed(2)} USDC settled`}
+              sublabel={settledSummary}
             />
             <MetricCard
               label="Active Assignments"
@@ -321,7 +345,10 @@ export default function ProviderDeskPage() {
                           </p>
                         </div>
                         <span className="text-sm font-semibold text-ink tabular-nums">
-                          {(Number(latest.budgetStroops) / 10_000_000).toFixed(2)} USDC
+                          {formatAssetFromStroops(
+                            latest.budgetStroops,
+                            resolveAgreementAsset(latest.paymentAsset),
+                          )}
                         </span>
                       </div>
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 text-xs">
@@ -411,10 +438,11 @@ export default function ProviderDeskPage() {
                       </div>
                       <div className="flex flex-wrap items-center gap-3 text-xs">
                         <span className="text-ink tabular-nums">
-                          {child.budget_usdc} USDC
+                          {child.budget_usdc} {resolveOrderAsset(child).code}
                         </span>
                         <span className="text-ink tabular-nums">
-                          settled {child.settled_amount_usdc}
+                          settled {child.settled_amount_usdc}{" "}
+                          {resolveOrderAsset(child).code}
                         </span>
                       </div>
                     </div>
@@ -461,7 +489,8 @@ export default function ProviderDeskPage() {
                       {child.status === "Settled" && (
                         <span className="inline-flex items-center gap-1.5 text-xs text-ok">
                           <CheckCircle2 className="h-3.5 w-3.5" />
-                          Payment settled on-chain ({child.settled_amount_usdc} USDC)
+                          Payment settled on-chain ({child.settled_amount_usdc}{" "}
+                          {resolveOrderAsset(child).code})
                         </span>
                       )}
                       <Link href="/children" className="btn btn-ghost btn-sm">
@@ -534,6 +563,14 @@ export default function ProviderDeskPage() {
                 {disputeChild?.provider ? shortAddress(disputeChild.provider) : "—"}
               </span>
             </p>
+            {disputeChild && (
+              <p className="mt-1">
+                <span className="text-ink-3">Disputed escrow: </span>
+                <span className="font-mono text-ink">
+                  {disputeChild.budget_usdc} {resolveOrderAsset(disputeChild).code}
+                </span>
+              </p>
+            )}
           </div>
 
           <div>

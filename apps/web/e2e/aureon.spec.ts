@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route } from "@playwright/test";
 
 const CONTRACT_ID = "CDKCNHEUSOG7FRRNDDS2KFS7XII3CN4ESPGVUE4E2DX46NUKQMTTYKEH";
 const USDC_ID = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
+const XLM_ID = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
 const OWNER = "GCQLIV2IRXOYH63BFJ4PPPWH4HDNS446WXL7RVDQ5JBE6XYDEV33G5YQ";
 const APPROVER = "GCP6SNDU5CSGLP6AVLYGHXBEHLEM3RDT56LBPBB6LC2NHIPUQUEPOJXD";
 const PROVIDER_A = "GAC55QXQXWHMAYRVQJ3QNFMTTLZD2FFBEMKLULARWUNSFFS7UGLCUUJC";
@@ -844,7 +845,21 @@ async function installApiMocks(
       return ok(route, [PARENT_2]);
     }
     if (path === "/api/parents" && method === "POST") {
-      return ok(route, PREPARED_TX("create_parent", String(json?.owner ?? OWNER)), 201);
+      const assetCode = json?.assetCode === "XLM" ? "XLM" : "USDC";
+      const assetTokenAddress =
+        typeof json?.assetTokenAddress === "string"
+          ? json.assetTokenAddress
+          : assetCode === "XLM"
+            ? XLM_ID
+            : USDC_ID;
+      return ok(
+        route,
+        PREPARED_TX("create_parent", String(json?.owner ?? OWNER), {
+          assetCode,
+          assetTokenAddress,
+        }),
+        201,
+      );
     }
     if (path === "/api/parents/2" && method === "GET") {
       return ok(route, { ...PARENT_2, children: CHILDREN });
@@ -860,7 +875,20 @@ async function installApiMocks(
       });
     }
     if (path === "/api/parents/2/fund" && method === "POST") {
-      return ok(route, PREPARED_TX("fund_parent", String(json?.sourceAccount ?? OWNER)));
+      const assetCode = json?.assetCode === "XLM" ? "XLM" : "USDC";
+      const assetTokenAddress =
+        typeof json?.tokenAddress === "string"
+          ? json.tokenAddress
+          : assetCode === "XLM"
+            ? XLM_ID
+            : USDC_ID;
+      return ok(
+        route,
+        PREPARED_TX("fund_parent", String(json?.sourceAccount ?? OWNER), {
+          assetCode,
+          assetTokenAddress,
+        }),
+      );
     }
     if (path === "/api/parents/2/refund" && method === "POST") {
       return ok(route, PREPARED_TX("refund_parent", String(json?.sourceAccount ?? OWNER)));
@@ -1131,11 +1159,15 @@ async function installApiMocks(
       });
     }
     if (path.startsWith("/api/balances/") && method === "GET") {
+      const wantsXlm =
+        url.searchParams.get("tokenAddress") === XLM_ID ||
+        url.searchParams.get("assetCode") === "XLM";
       return ok(route, {
-        tokenAddress: USDC_ID,
+        tokenAddress: wantsXlm ? XLM_ID : USDC_ID,
+        assetCode: wantsXlm ? "XLM" : "USDC",
         accountAddress: path.split("/")[3],
-        balanceStroops: "150000000",
-        balanceUsdc: "15.00",
+        balanceStroops: wantsXlm ? "250000000" : "150000000",
+        balanceUsdc: wantsXlm ? "25.00" : "15.00",
       });
     }
     if (path.startsWith("/api/reputation/") && method === "GET") {
@@ -1611,6 +1643,108 @@ test.describe("Parent orders & wallet authentication", () => {
       operation: "create_parent",
       signedXdr: "MOCK_SIGNED_XDR",
       senderAddress: OWNER,
+      assetCode: "USDC",
+      assetTokenAddress: USDC_ID,
+    });
+  });
+
+  test("creates an XLM parent order through the asset selector", async ({ page }) => {
+    await installFreighterMock(page, { address: OWNER });
+    const { requests } = await installApiMocks(page);
+    await page.goto("/orders");
+    await connectWallet(page);
+
+    await page.getByRole("button", { name: "New Parent Order" }).click();
+    const dialog = page.getByRole("dialog", { name: "Create parent commercial obligation" });
+    await dialog.getByRole("radio", { name: /Native Stellar XLM/ }).click();
+    await dialog.getByLabel("Approver Stellar address (G…)").fill(APPROVER);
+    await dialog.getByLabel("Total budget (XLM)").fill("12.5");
+    await dialog.getByRole("button", { name: "Prepare Transaction" }).click();
+
+    const review = page.getByRole("dialog", { name: "Create Parent Order" });
+    await expect(review).toBeVisible();
+    await expect(review.getByText("XLM", { exact: true }).first()).toBeVisible();
+    await expect(review.getByText("12.5 XLM", { exact: true })).toBeVisible();
+    await review.getByRole("button", { name: "Sign with Freighter" }).click();
+    await expect(page.getByText("Transaction SUCCESS")).toBeVisible();
+
+    const prepare = findRequest(requests, "POST", "/api/parents");
+    expect(prepare?.json).toMatchObject({
+      owner: OWNER,
+      approver: APPROVER,
+      totalBudgetUsdc: "12.5",
+      assetCode: "XLM",
+      assetTokenAddress: XLM_ID,
+    });
+    const submit = findRequest(requests, "POST", "/api/transactions/submit");
+    expect(submit?.json).toMatchObject({
+      operation: "create_parent",
+      assetCode: "XLM",
+      assetTokenAddress: XLM_ID,
+    });
+  });
+
+  test("displays and funds an XLM parent order without combining assets", async ({ page }) => {
+    await installFreighterMock(page, { address: OWNER });
+    const { requests } = await installApiMocks(page);
+    const XLM_PARENT = {
+      ...PARENT_ACTIVE_UNFUNDED,
+      asset_code: "XLM",
+      asset_token_address: XLM_ID,
+      token_address: null,
+      children: [],
+    };
+    await page.route(
+      (url) => url.pathname === "/api/parents/2",
+      (route) => ok(route, XLM_PARENT),
+    );
+    await page.route(
+      (url) => url.pathname === "/api/parents/2/activity",
+      (route) =>
+        ok(route, {
+          parentId: 2,
+          milestones: [
+            {
+              type: "parent_created",
+              label: "Parent #2 created with 20.00 XLM budget",
+              status: "recorded",
+              assetCode: "XLM",
+            },
+          ],
+          auditEntries: [],
+        }),
+    );
+    await page.route(
+      (url) => url.pathname === "/api/agreements" && url.searchParams.get("parentOnchainId") === "2",
+      (route) => ok(route, []),
+    );
+
+    await page.goto("/orders/2");
+    await expect(page.getByRole("heading", { name: "Parent Order #2" })).toBeVisible();
+    await expect(page.getByText("20.00 XLM").first()).toBeVisible();
+    await expect(page.getByText("XLM", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("USDC")).toHaveCount(0);
+
+    await connectWallet(page);
+    await page.getByRole("button", { name: /Fund Escrow \(20\.00 XLM\)/ }).click();
+    const review = page.getByRole("dialog", { name: "Fund Parent #2" });
+    await expect(review.getByText("Amount")).toBeVisible();
+    await expect(review.getByText("20.00 XLM").first()).toBeVisible();
+    await review.getByRole("button", { name: "Sign with Freighter" }).click();
+    await expect(page.getByText("Transaction SUCCESS")).toBeVisible();
+
+    const prepare = findRequest(requests, "POST", "/api/parents/2/fund");
+    expect(prepare?.json).toMatchObject({
+      sourceAccount: OWNER,
+      assetCode: "XLM",
+      tokenAddress: XLM_ID,
+    });
+    const submit = findRequest(requests, "POST", "/api/transactions/submit");
+    expect(submit?.json).toMatchObject({
+      operation: "fund_parent",
+      parentId: 2,
+      assetCode: "XLM",
+      assetTokenAddress: XLM_ID,
     });
   });
 
@@ -2233,6 +2367,7 @@ test.describe("Settings & wallet states", () => {
 
     await page.getByRole("button", { name: "Connect Freighter Wallet" }).click();
     await expect(page.getByText("15.00 USDC")).toBeVisible();
+    await expect(page.getByText("25.00 XLM")).toBeVisible();
     await expect(page.getByText("Wallet reputation facts")).toBeVisible();
     await expect(page.getByText("Verified wallet")).toBeHidden();
 

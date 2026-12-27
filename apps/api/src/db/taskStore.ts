@@ -2,6 +2,13 @@ import type { PoolClient } from "pg";
 import { dbQuery, withTransaction } from "./pool.js";
 import { appendAuditEvent, canUsePostgres } from "./workflowStore.js";
 import { formatStroopsToUsdc } from "../utils/money.js";
+import {
+  DEFAULT_ASSET_CODE,
+  DEFAULT_USDC_CONTRACT_ID,
+  DEFAULT_XLM_CONTRACT_ID,
+  assetCodeForToken,
+  isAssetCode,
+} from "../utils/assets.js";
 import type { AuditEvent } from "../services/agreementTypes.js";
 import type {
   OpenTask,
@@ -21,6 +28,7 @@ interface TaskRow {
   acceptance_criteria: unknown;
   budget_stroops: string | number;
   payment_asset: string;
+  asset_code: string;
   submission_deadline: string | Date;
   review_period_hours: string | number;
   revision_allowance: string | number;
@@ -49,12 +57,12 @@ let memoryLock: Promise<void> = Promise.resolve();
 
 const SAVE_TASK_SQL = `INSERT INTO open_tasks (
   id, parent_onchain_id, founder_address, approver_address, title, description,
-  deliverables, acceptance_criteria, budget_stroops, payment_asset,
+  deliverables, acceptance_criteria, budget_stroops, payment_asset, asset_code,
   submission_deadline, review_period_hours, revision_allowance, revision_window_hours,
   verification_category, status, assigned_provider_address, assigned_child_onchain_id,
   created_at, updated_at
 ) VALUES (
-  $1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20
+  $1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21
 )
 ON CONFLICT (id) DO UPDATE SET
   title = EXCLUDED.title,
@@ -63,6 +71,7 @@ ON CONFLICT (id) DO UPDATE SET
   acceptance_criteria = EXCLUDED.acceptance_criteria,
   budget_stroops = EXCLUDED.budget_stroops,
   payment_asset = EXCLUDED.payment_asset,
+  asset_code = EXCLUDED.asset_code,
   submission_deadline = EXCLUDED.submission_deadline,
   review_period_hours = EXCLUDED.review_period_hours,
   revision_allowance = EXCLUDED.revision_allowance,
@@ -93,6 +102,7 @@ function taskParams(task: OpenTask): unknown[] {
     JSON.stringify(task.acceptanceCriteria),
     task.budgetStroops,
     task.paymentAsset,
+    task.assetCode,
     task.submissionDeadline,
     task.reviewPeriodHours,
     task.revisionAllowance,
@@ -165,6 +175,13 @@ function mapTaskRow(row: TaskRow): OpenTask {
       : [],
     budgetStroops: String(row.budget_stroops),
     budgetUsdc: formatStroopsToUsdc(String(row.budget_stroops)),
+    assetCode: isAssetCode(row.asset_code)
+      ? row.asset_code
+      : assetCodeForToken(
+            String(row.payment_asset),
+            DEFAULT_USDC_CONTRACT_ID,
+            DEFAULT_XLM_CONTRACT_ID,
+          ) ?? DEFAULT_ASSET_CODE,
     paymentAsset: String(row.payment_asset),
     submissionDeadline: new Date(row.submission_deadline as string).toISOString(),
     reviewPeriodHours: Number(row.review_period_hours),

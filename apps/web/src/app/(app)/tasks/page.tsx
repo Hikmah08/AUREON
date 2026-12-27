@@ -18,12 +18,17 @@ import {
 } from "lucide-react";
 import {
   api,
-  formatUsdcFromStroops,
+  assetCodeForToken,
+  formatAssetAmount,
+  formatAssetFromStroops,
   getApiAuthToken,
-  isPositiveUsdc,
+  isAssetCode,
+  isPositiveAssetAmount,
+  resolveOrderAsset,
   shortAddress,
 } from "@/lib/api";
 import type {
+  AssetCode,
   OpenTaskDetail,
   OpenTaskSummary,
   ParentOrder,
@@ -99,6 +104,10 @@ function daysUntil(value: string): number {
   return Math.ceil((new Date(value).getTime() - Date.now()) / 86_400_000);
 }
 
+function isoDateInDays(days: number): string {
+  return new Date(Date.now() + days * 86_400_000).toISOString();
+}
+
 function compareStroops(left: string, right: string): number {
   const a = BigInt(left);
   const b = BigInt(right);
@@ -117,6 +126,14 @@ function isDeadlinePassed(value: string): boolean {
   return new Date(value).getTime() <= Date.now();
 }
 
+function taskAssetCode(
+  task: Pick<OpenTaskSummary, "assetCode" | "paymentAsset">,
+): AssetCode {
+  return isAssetCode(task.assetCode)
+    ? task.assetCode
+    : assetCodeForToken(task.paymentAsset);
+}
+
 function taskLifecycleBadge(
   task: Pick<OpenTaskSummary, "status" | "assignedChildOnchainId">,
 ): string {
@@ -128,11 +145,14 @@ function taskLifecycleBadge(
 
 function TaskMeta({ task }: { task: OpenTaskSummary }) {
   const remaining = daysUntil(task.submissionDeadline);
+  const assetCode = taskAssetCode(task);
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-ink-3">
       <span className="inline-flex items-center gap-1.5 text-ink">
         <CircleDollarSign className="h-3.5 w-3.5" />
-        <span className="font-medium tabular-nums">{task.budgetUsdc} USDC</span>
+        <span className="font-medium tabular-nums">
+          {formatAssetAmount(task.budgetUsdc, assetCode)}
+        </span>
       </span>
       <span className="inline-flex items-center gap-1.5">
         <CalendarClock className="h-3.5 w-3.5" />
@@ -587,8 +607,10 @@ export default function ExploreTasksPage() {
       setPublishError("Provide at least one deliverable (minimum 2 characters each).");
       return;
     }
-    if (!isPositiveUsdc(budget)) {
-      setPublishError("Budget must be a positive USDC amount.");
+    if (!isPositiveAssetAmount(budget)) {
+      setPublishError(
+        `Budget must be a positive ${selectedParent ? resolveOrderAsset(selectedParent).code : "asset"} amount.`,
+      );
       return;
     }
     const days = Number(deadlineDays);
@@ -647,14 +669,16 @@ export default function ExploreTasksPage() {
           required: c.required,
         })),
         budgetUsdc: budget.trim(),
-        submissionDeadline: new Date(Date.now() + days * 86_400_000).toISOString(),
+        submissionDeadline: isoDateInDays(days),
         reviewPeriodHours: review,
         revisionAllowance: revisionLimit,
         verificationCategory: category,
       });
       setPublishOpen(false);
       resetPublishForm();
-      setNotice(`Task "${created.title}" published. Providers can now discover and apply to it.`);
+      setNotice(
+        `Task "${created.title}" published in ${taskAssetCode(created)}. Providers can now discover and apply to it.`,
+      );
       setTab("mine");
       await loadExplore();
     } catch (err) {
@@ -926,8 +950,11 @@ export default function ExploreTasksPage() {
                         <StatusBadge status={taskLifecycleBadge(application.task)} />
                       </div>
                       <p className="mt-1.5 text-xs text-ink-2">
-                        {application.task.budgetUsdc} USDC - closes{" "}
-                        {formatDate(application.task.submissionDeadline)}
+                        {formatAssetAmount(
+                          application.task.budgetUsdc,
+                          taskAssetCode(application.task),
+                        )}{" "}
+                        - closes {formatDate(application.task.submissionDeadline)}
                       </p>
                       <p className="mt-2 max-w-3xl text-xs leading-relaxed text-ink-3">
                         {application.message}
@@ -1027,7 +1054,8 @@ export default function ExploreTasksPage() {
                         <span className="font-mono">
                           {shortAddress(task.assignedProviderAddress)}
                         </span>{" "}
-                        was accepted in the marketplace for {task.budgetUsdc} USDC.
+                        was accepted in the marketplace for{" "}
+                        {formatAssetAmount(task.budgetUsdc, taskAssetCode(task))}.
                       </p>
                       {task.assignedChildOnchainId ? (
                         <p className="mt-1">
@@ -1179,10 +1207,17 @@ export default function ExploreTasksPage() {
               <div className="inset p-3.5 text-xs">
                 <p className="text-ink-3">Budget</p>
                 <p className="mt-1 text-base font-semibold text-ink tabular-nums">
-                  {selectedTask.budgetUsdc} USDC
+                  {formatAssetAmount(
+                    selectedTask.budgetUsdc,
+                    taskAssetCode(selectedTask),
+                  )}
                 </p>
                 <p className="mt-1 text-ink-3">
-                  Escrow value: {formatUsdcFromStroops(selectedTask.budgetStroops)} USDC
+                  Escrow value:{" "}
+                  {formatAssetFromStroops(
+                    selectedTask.budgetStroops,
+                    taskAssetCode(selectedTask),
+                  )}
                 </p>
               </div>
               <div className="inset p-3.5 text-xs">
@@ -1357,17 +1392,21 @@ export default function ExploreTasksPage() {
               required
             >
               <option value="">Select an eligible parent order</option>
-              {eligibleParents.map((parent) => (
-                <option key={parent.id} value={parent.id}>
-                  Parent #{parent.id} - {parent.unallocated_budget_usdc} USDC available
-                </option>
-              ))}
+              {eligibleParents.map((parent) => {
+                const parentAsset = resolveOrderAsset(parent).code;
+                return (
+                  <option key={parent.id} value={parent.id}>
+                    Parent #{parent.id} - {parent.unallocated_budget_usdc} {parentAsset}{" "}
+                    available
+                  </option>
+                );
+              })}
             </select>
             <p className="field-hint">
               {eligibleParents.length === 0
                 ? "No active parent orders owned by your connected wallet have funded, unallocated escrow. Create and fund a parent order first."
                 : selectedParent
-                  ? `Task listings cannot exceed the parent's unallocated escrow (${selectedParent.unallocated_budget_usdc} USDC).`
+                  ? `Task listings cannot exceed the parent's unallocated escrow (${selectedParent.unallocated_budget_usdc} ${resolveOrderAsset(selectedParent).code}). Tasks inherit the Parent Order asset and cannot be mixed.`
                   : "Only active parent orders owned by your connected wallet with funded, unallocated escrow can back a task listing."}
             </p>
           </div>
@@ -1488,7 +1527,11 @@ export default function ExploreTasksPage() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label htmlFor="task-budget" className="label">
-                Budget (USDC)
+                Budget (
+                {selectedParent
+                  ? resolveOrderAsset(selectedParent).code
+                  : "Parent Order asset"}
+                )
               </label>
               <input
                 id="task-budget"

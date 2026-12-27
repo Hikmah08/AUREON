@@ -1,3 +1,4 @@
+import type { AssetCode } from "../utils/assets.js";
 import type { AcceptanceCriterion, VerificationCategory } from "./agreementTypes.js";
 
 export type OpenTaskStatus = "open" | "assigned" | "completed" | "cancelled";
@@ -19,6 +20,7 @@ export interface OpenTask {
   acceptanceCriteria: AcceptanceCriterion[];
   budgetStroops: string;
   budgetUsdc: string;
+  assetCode: AssetCode;
   paymentAsset: string;
   submissionDeadline: string;
   reviewPeriodHours: number;

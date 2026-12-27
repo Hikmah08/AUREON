@@ -176,7 +176,8 @@ export async function createOpenTask(
     acceptanceCriteria: input.acceptanceCriteria,
     budgetStroops: budgetStroops.toString(),
     budgetUsdc: formatStroopsToUsdc(budgetStroops),
-    paymentAsset: parent.token_address ?? config.STELLAR_USDC_CONTRACT_ID,
+    assetCode: parent.asset_code,
+    paymentAsset: parent.asset_token_address,
     submissionDeadline: new Date(input.submissionDeadline).toISOString(),
     reviewPeriodHours: input.reviewPeriodHours ?? config.DEFAULT_REVIEW_PERIOD_HOURS,
     revisionAllowance: input.revisionAllowance ?? 2,
@@ -197,7 +198,7 @@ export async function createOpenTask(
     );
     if (alreadyReserved + budgetStroops > available) {
       throw new ConflictError(
-        `Task budget exceeds the parent's unallocated escrow after reserving active task listings awaiting on-chain allocation (${formatStroopsToUsdc(available)} USDC available).`,
+        `Task budget exceeds the parent's unallocated escrow after reserving active task listings awaiting on-chain allocation (${formatStroopsToUsdc(available)} ${parent.asset_code} available).`,
       );
     }
 

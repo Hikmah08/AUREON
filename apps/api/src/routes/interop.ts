@@ -127,6 +127,8 @@ export async function interopRoutes(app: FastifyInstance) {
       },
       provider: child.provider,
       budgetUsdc: child.budget_usdc,
+      assetCode: child.asset_code,
+      assetTokenAddress: child.asset_token_address,
       evidenceHash: child.evidence_hash,
       submissionCount: child.submission_count,
       rejectionReason: child.rejection_reason,

@@ -11,7 +11,12 @@ import {
   ServerCog,
   Terminal,
 } from "lucide-react";
-import { api, shortAddress } from "@/lib/api";
+import {
+  api,
+  assetCodeForToken,
+  formatAssetAmount,
+  shortAddress,
+} from "@/lib/api";
 import type { McpTool } from "@/lib/types";
 import {
   Button,
@@ -30,6 +35,8 @@ interface A2ATask {
   status: { state: string; onchainStatus: string };
   provider: string;
   budgetUsdc: string;
+  assetCode?: string;
+  assetTokenAddress?: string;
   evidenceHash: string | null;
 }
 
@@ -37,7 +44,12 @@ const TOOL_ARG_DEFAULTS: Record<string, Record<string, unknown>> = {
   get_order: { parent_id: 2 },
   check_budget: { parent_id: 2 },
   get_child_order: { child_id: 3 },
-  prepare_create_parent: { owner: "G...", approver: "G...", total_budget_stroops: "200000000" },
+  prepare_create_parent: {
+    owner: "G...",
+    approver: "G...",
+    total_budget_usdc: "200000000",
+    asset_code: "USDC",
+  },
 };
 
 export default function InteroperabilityPage() {
@@ -389,7 +401,12 @@ export default function InteroperabilityPage() {
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-2">
                         <span className="font-mono">{task.parentId}</span>
                         <span className="font-mono text-ok">
-                          {task.budgetUsdc} USDC
+                          {formatAssetAmount(
+                            task.budgetUsdc,
+                            task.assetCode === "XLM" || task.assetCode === "USDC"
+                              ? task.assetCode
+                              : assetCodeForToken(task.assetTokenAddress),
+                          )}
                         </span>
                       </div>
                       <div className="mt-2 flex items-center justify-between gap-2 text-xs text-ink-3">

@@ -2,6 +2,8 @@ import type {
   AgreementDetailRecord,
   AgreementRecord,
   AiVerificationReport,
+  AssetCode,
+  AssetOverviewTotals,
   AuthSession,
   ChildOrder,
   ContractMetadata,
@@ -48,6 +50,17 @@ export const CONTRACT_ID =
 export const USDC_CONTRACT_ID =
   process.env.NEXT_PUBLIC_STELLAR_USDC_CONTRACT_ID ||
   "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
+
+export const XLM_CONTRACT_ID =
+  process.env.NEXT_PUBLIC_STELLAR_XLM_CONTRACT_ID ||
+  "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+
+export const ASSET_CODES = ["USDC", "XLM"] as const;
+
+export const ASSET_CONTRACT_IDS: Record<AssetCode, string> = {
+  USDC: USDC_CONTRACT_ID,
+  XLM: XLM_CONTRACT_ID,
+};
 
 export const EXPLORER_BASE =
   process.env.NEXT_PUBLIC_STELLAR_EXPLORER_URL ||
@@ -245,6 +258,8 @@ export const api = {
     owner: string;
     approver: string;
     totalBudgetUsdc: string;
+    assetCode: AssetCode;
+    assetTokenAddress?: string;
   }) =>
     apiRequest<PreparedTransaction>("/parents", {
       method: "POST",
@@ -265,11 +280,20 @@ export const api = {
   prepareFundParent: (
     parentId: number,
     sourceAccount: string,
-    amount?: { amountUsdc?: string },
+    amount?: {
+      amountUsdc?: string;
+      assetCode?: AssetCode;
+      tokenAddress?: string;
+    },
   ) =>
     apiRequest<PreparedTransaction>(`/parents/${parentId}/fund`, {
       method: "POST",
-      body: { sourceAccount, ...(amount?.amountUsdc ? { amountUsdc: amount.amountUsdc } : {}) },
+      body: {
+        sourceAccount,
+        ...(amount?.amountUsdc ? { amountUsdc: amount.amountUsdc } : {}),
+        ...(amount?.assetCode ? { assetCode: amount.assetCode } : {}),
+        ...(amount?.tokenAddress ? { tokenAddress: amount.tokenAddress } : {}),
+      },
     }),
 
   prepareRefundParent: (parentId: number, sourceAccount: string) =>
@@ -635,13 +659,22 @@ export const api = {
       items: HorizonTransactionSummary[];
     }>(`/transactions/account/${address}${qs({ limit })}`),
 
-  getBalance: (address: string) =>
+  getBalance: (
+    address: string,
+    options?: { assetCode?: AssetCode; tokenAddress?: string },
+  ) =>
     apiRequest<{
       tokenAddress: string;
+      assetCode?: AssetCode;
       accountAddress: string;
       balanceStroops: string;
       balanceUsdc: string;
-    }>(`/balances/${address}`),
+    }>(
+      `/balances/${address}${qs({
+        assetCode: options?.assetCode,
+        tokenAddress: options?.tokenAddress,
+      })}`,
+    ),
 
   submitSignedTx: (payload: {
     signedXdr: string;
@@ -651,6 +684,8 @@ export const api = {
     senderAddress?: string;
     recipientAddress?: string;
     amountStroops?: string;
+    assetCode?: AssetCode;
+    assetTokenAddress?: string;
     waitForConfirmation?: boolean;
     disputeId?: string;
     disputeReason?: string;
@@ -731,6 +766,8 @@ export const api = {
         status: { state: string; onchainStatus: string };
         provider: string;
         budgetUsdc: string;
+        assetCode?: AssetCode;
+        assetTokenAddress?: string;
         evidenceHash: string | null;
       }>;
     }>("/a2a/tasks"),
@@ -769,6 +806,109 @@ export function formatUsdcFromStroops(raw?: string | number | bigint): string {
   });
 }
 
+/** Formats a 7-decimal Stellar asset amount without assuming the ticker. */
+export function formatAmountFromStroops(raw?: string | number | bigint): string {
+  return formatUsdcFromStroops(raw);
+}
+
+export function formatAssetFromStroops(
+  raw: string | number | bigint | undefined,
+  assetCode: AssetCode,
+): string {
+  return `${formatAmountFromStroops(raw)} ${assetCode}`;
+}
+
+export function formatAssetAmount(
+  amount: string | null | undefined,
+  assetCode: AssetCode,
+): string {
+  return `${amount ?? "0.00"} ${assetCode}`;
+}
+
+export function isAssetCode(value: unknown): value is AssetCode {
+  return value === "USDC" || value === "XLM";
+}
+
+export function assetCodeForToken(tokenAddress?: string | null): AssetCode {
+  const value = tokenAddress?.trim();
+  if (value && value === XLM_CONTRACT_ID) return "XLM";
+  if (value && value === USDC_CONTRACT_ID) return "USDC";
+  return "USDC";
+}
+
+export function tokenForAsset(assetCode: AssetCode): string {
+  return assetCode === "XLM" ? XLM_CONTRACT_ID : USDC_CONTRACT_ID;
+}
+
+export function resolveOrderAsset(order: {
+  asset_code?: string | null;
+  asset_token_address?: string | null;
+  token_address?: string | null;
+}): { code: AssetCode; token: string } {
+  const tokenHint = order.asset_token_address ?? order.token_address ?? null;
+  const inferred = assetCodeForToken(tokenHint);
+  const code: AssetCode = isAssetCode(order.asset_code)
+    ? order.asset_code
+    : inferred;
+  const token =
+    order.asset_token_address ??
+    (order.token_address && assetCodeForToken(order.token_address) === code
+      ? order.token_address
+      : tokenForAsset(code));
+  return { code, token };
+}
+
+export function resolveAgreementAsset(paymentAsset?: string | null): AssetCode {
+  return assetCodeForToken(paymentAsset);
+}
+
+export function getOverviewAssetTotals(
+  overview: OverviewMetrics,
+): Record<AssetCode, AssetOverviewTotals> {
+  const existing = overview.assets;
+  if (
+    existing &&
+    existing.USDC &&
+    existing.XLM
+  ) {
+    return existing;
+  }
+  const empty = (assetCode: AssetCode): AssetOverviewTotals => ({
+    assetCode,
+    totalBudgetStroops: "0",
+    totalFundedStroops: "0",
+    totalAllocatedStroops: "0",
+    totalSettledStroops: "0",
+    totalRefundedStroops: "0",
+    totalEscrowRemainingStroops: "0",
+    totalBudget: "0.00",
+    totalFunded: "0.00",
+    totalAllocated: "0.00",
+    totalSettled: "0.00",
+    totalRefunded: "0.00",
+    totalEscrowRemaining: "0.00",
+  });
+  const usdc = existing?.USDC ?? {
+    ...empty("USDC"),
+    totalBudgetStroops: overview.totalBudgetStroops,
+    totalFundedStroops: overview.totalFundedStroops,
+    totalAllocatedStroops: overview.totalAllocatedStroops,
+    totalSettledStroops: overview.totalSettledStroops,
+    totalRefundedStroops: overview.totalRefundedStroops,
+    totalEscrowRemainingStroops: overview.totalEscrowRemainingStroops,
+    totalBudget: overview.totalBudgetUsdc,
+    totalFunded: overview.totalFundedUsdc,
+    totalAllocated: overview.totalAllocatedUsdc,
+    totalSettled: overview.totalSettledUsdc,
+    totalRefunded: overview.totalRefundedUsdc,
+    totalEscrowRemaining: overview.totalEscrowRemainingUsdc,
+  };
+  return {
+    USDC: usdc,
+    XLM: existing?.XLM ?? empty("XLM"),
+  };
+}
+
 export function isValidStellarAddress(value: string): boolean {
   return /^G[A-Z2-7]{55}$/.test(value.trim());
 }
@@ -783,4 +923,8 @@ export function isValidSha256(value: string): boolean {
 
 export function isPositiveUsdc(value: string): boolean {
   return /^(?:0|[1-9]\d*)(?:\.\d{1,7})?$/.test(value.trim()) && Number(value) > 0;
+}
+
+export function isPositiveAssetAmount(value: string): boolean {
+  return isPositiveUsdc(value);
 }

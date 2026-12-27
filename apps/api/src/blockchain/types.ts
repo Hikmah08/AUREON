@@ -1,3 +1,5 @@
+import type { AssetCode } from "../utils/assets.js";
+
 export type ParentStatus = "Active" | "Closed";
 
 export type ChildStatus =
@@ -25,6 +27,8 @@ export interface ParentOrder {
   open_child_count: number;
   status: ParentStatus;
   token_address: string | null;
+  asset_code: AssetCode;
+  asset_token_address: string;
   total_budget_usdc: string;
   funded_amount_usdc: string;
   allocated_budget_usdc: string;
@@ -51,6 +55,8 @@ export interface ChildOrder {
   dispute_reason: string | null;
   dispute_resolution: boolean | null;
   dispute_resolution_label: DisputeResolution | null;
+  asset_code: AssetCode;
+  asset_token_address: string;
   explorer_url: string;
   source: "stellar-soroban";
 }
@@ -75,6 +81,8 @@ export interface PreparedTransaction {
   simulationResult?: unknown;
   latestLedger: number;
   expiresInSeconds: number;
+  assetCode?: AssetCode;
+  assetTokenAddress?: string;
 }
 
 export interface SubmittedTransactionResult {
@@ -85,6 +93,22 @@ export interface SubmittedTransactionResult {
   returnValue?: unknown;
   explorerUrl: string;
   errorResultXdr?: string;
+}
+
+export interface AssetOverviewTotals {
+  assetCode: AssetCode;
+  totalBudgetStroops: string;
+  totalFundedStroops: string;
+  totalAllocatedStroops: string;
+  totalSettledStroops: string;
+  totalRefundedStroops: string;
+  totalEscrowRemainingStroops: string;
+  totalBudget: string;
+  totalFunded: string;
+  totalAllocated: string;
+  totalSettled: string;
+  totalRefunded: string;
+  totalEscrowRemaining: string;
 }
 
 export interface OverviewMetrics {
@@ -112,6 +136,7 @@ export interface OverviewMetrics {
   totalSettledUsdc: string;
   totalRefundedUsdc: string;
   totalEscrowRemainingUsdc: string;
+  assets: Record<AssetCode, AssetOverviewTotals>;
   disputesRequiringAttention: ChildOrder[];
   recentParents: ParentOrder[];
   recentChildren: ChildOrder[];

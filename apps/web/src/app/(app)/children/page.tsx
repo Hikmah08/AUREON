@@ -13,7 +13,7 @@ import {
   Undo2,
   XCircle,
 } from "lucide-react";
-import { api, isValidSha256, shortAddress } from "@/lib/api";
+import { api, isValidSha256, resolveOrderAsset, shortAddress } from "@/lib/api";
 import type { ChildOrder, ChildStatus, ParentOrder } from "@/lib/types";
 import { useWallet } from "@/components/WalletProvider";
 import {
@@ -114,6 +114,15 @@ export default function ChildOrdersPage() {
 
   const parentById = useMemo(() => new Map(parents.map((p) => [p.id, p])), [parents]);
 
+  function resolveChildAsset(child: ChildOrder) {
+    const parent = parentById.get(child.parent_id);
+    return resolveOrderAsset({
+      asset_code: child.asset_code ?? parent?.asset_code,
+      asset_token_address: child.asset_token_address ?? parent?.asset_token_address,
+      token_address: parent?.token_address ?? null,
+    });
+  }
+
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     return children.filter((c) => {
@@ -142,17 +151,21 @@ export default function ChildOrdersPage() {
         if (!wallet) return;
       }
       const prepared = await api.prepareSettleChild(child.id, wallet);
+      const asset = resolveChildAsset(child);
       setSelected(null);
       openTxReview({
         prepared,
         title: `Settle Child #${child.id}`,
-        description: `Permissionless settlement transfers ${child.budget_usdc} USDC to the recorded provider ${shortAddress(child.provider)}. The backend dual-verification gate must be eligible.`,
+        description: `Permissionless settlement transfers ${child.budget_usdc} ${asset.code} to the recorded provider ${shortAddress(child.provider)}. The backend dual-verification gate must be eligible.`,
         parentId: child.parent_id,
         childId: child.id,
         recipientAddress: child.provider,
         amountStroops: child.budget,
+        amountDisplay: `${child.budget_usdc} ${asset.code}`,
+        assetCode: asset.code,
+        assetTokenAddress: asset.token,
         onSuccess: () => {
-          setNotice(`Settlement confirmed for Child #${child.id}.`);
+          setNotice(`Settlement confirmed for Child #${child.id} in ${asset.code}.`);
           setSelected(null);
           void reload();
         },
@@ -199,6 +212,7 @@ export default function ChildOrdersPage() {
         prepared = await api.prepareCancelChild(child.id, wallet);
       }
 
+      const asset = resolveChildAsset(child);
       const titles: Record<string, string> = {
         submit: `Submit work for Child #${child.id}`,
         accept: `Accept work for Child #${child.id}`,
@@ -207,9 +221,9 @@ export default function ChildOrdersPage() {
       };
       const descriptions: Record<string, string> = {
         submit: `Anchor evidence hash ${submitHash.slice(0, 16)}… on-chain as the provider.`,
-        accept: `Record approver acceptance for Child #${child.id}. Acceptance enables settlement eligibility but does not transfer funds by itself.`,
-        reject: `Record approver rejection with reason: “${rejectReason.trim()}”. Funds remain locked and the provider may dispute.`,
-        cancel: `Cancel the unreviewed child order and release its allocation back to the parent escrow.`,
+        accept: `Record approver acceptance for Child #${child.id}. Acceptance enables settlement eligibility for its ${child.budget_usdc} ${asset.code} budget but does not transfer funds by itself.`,
+        reject: `Record approver rejection with reason: “${rejectReason.trim()}”. ${asset.code} funds remain locked and the provider may dispute.`,
+        cancel: `Cancel the unreviewed child order and release its ${child.budget_usdc} ${asset.code} allocation back to the parent escrow.`,
       };
 
       setSelected(null);
@@ -219,8 +233,14 @@ export default function ChildOrdersPage() {
         description: descriptions[action],
         parentId: child.parent_id,
         childId: child.id,
+        assetCode: asset.code,
+        assetTokenAddress: asset.token,
+        amountDisplay:
+          action === "cancel" || action === "accept"
+            ? `${child.budget_usdc} ${asset.code}`
+            : undefined,
         onSuccess: () => {
-          setNotice(`Child #${child.id} updated on-chain.`);
+          setNotice(`Child #${child.id} updated on-chain in ${asset.code}.`);
           setSelected(null);
           setRejectReason("");
           setSubmitHash("");
@@ -329,62 +349,65 @@ export default function ChildOrdersPage() {
                 </tr>
               </thead>
               <tbody>
-                {paged.map((child) => (
-                  <tr key={child.id}>
-                    <td className="font-semibold text-ink">#{child.id}</td>
-                    <td>
-                      <Link
-                        href={`/orders/${child.parent_id}`}
-                        className="link text-xs"
-                      >
-                        Parent #{child.parent_id}
-                      </Link>
-                    </td>
-                    <td>
-                      <StatusBadge status={child.status} />
-                    </td>
-                    <td>
-                      <AddressChip address={child.provider} />
-                    </td>
-                    <td>
-                      <HashChip hash={child.evidence_hash} />
-                    </td>
-                    <td className="text-right text-ink tabular-nums">
-                      {child.budget_usdc}
-                    </td>
-                    <td className="text-right text-ink tabular-nums">
-                      {child.settled_amount_usdc}
-                    </td>
-                    <td>
-                      <div className="flex items-center justify-end gap-2">
-                        {child.status === "Accepted" ? (
-                          <Button
-                            variant="success"
-                            size="sm"
-                            loading={busyAction === `settle-${child.id}`}
-                            onClick={() => void handleSettle(child)}
-                          >
-                            Settle
-                          </Button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => openManage(child)}
-                            className="btn btn-secondary btn-sm"
-                          >
-                            Manage
-                          </button>
-                        )}
+                {paged.map((child) => {
+                  const asset = resolveChildAsset(child);
+                  return (
+                    <tr key={child.id}>
+                      <td className="font-semibold text-ink">#{child.id}</td>
+                      <td>
                         <Link
                           href={`/orders/${child.parent_id}`}
-                          className="text-xs text-ink-2 transition hover:text-info"
+                          className="link text-xs"
                         >
-                          Details
+                          Parent #{child.parent_id}
                         </Link>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td>
+                        <StatusBadge status={child.status} />
+                      </td>
+                      <td>
+                        <AddressChip address={child.provider} />
+                      </td>
+                      <td>
+                        <HashChip hash={child.evidence_hash} />
+                      </td>
+                      <td className="text-right text-ink tabular-nums">
+                        {child.budget_usdc} {asset.code}
+                      </td>
+                      <td className="text-right text-ink tabular-nums">
+                        {child.settled_amount_usdc} {asset.code}
+                      </td>
+                      <td>
+                        <div className="flex items-center justify-end gap-2">
+                          {child.status === "Accepted" ? (
+                            <Button
+                              variant="success"
+                              size="sm"
+                              loading={busyAction === `settle-${child.id}`}
+                              onClick={() => void handleSettle(child)}
+                            >
+                              Settle
+                            </Button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => openManage(child)}
+                              className="btn btn-secondary btn-sm"
+                            >
+                              Manage
+                            </button>
+                          )}
+                          <Link
+                            href={`/orders/${child.parent_id}`}
+                            className="text-xs text-ink-2 transition hover:text-info"
+                          >
+                            Details
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -426,6 +449,7 @@ export default function ChildOrdersPage() {
       >
         {selected && (() => {
           const parent = parentById.get(selected.parent_id);
+          const selectedAsset = resolveChildAsset(selected);
           const isProvider = Boolean(address && address === selected.provider);
           const isApprover = Boolean(address && parent && address === parent.approver);
           const isOwner = Boolean(address && parent && address === parent.owner);
@@ -447,13 +471,19 @@ export default function ChildOrdersPage() {
                   <AddressChip address={selected.provider} />
                 </div>
                 <div className="flex justify-between gap-2">
+                  <span className="text-ink-3">Asset</span>
+                  <span className="chip">{selectedAsset.code}</span>
+                </div>
+                <div className="flex justify-between gap-2">
                   <span className="text-ink-3">Budget</span>
-                  <span className="font-mono text-ink">{selected.budget_usdc} USDC</span>
+                  <span className="font-mono text-ink">
+                    {selected.budget_usdc} {selectedAsset.code}
+                  </span>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-ink-3">Settled</span>
                   <span className="font-mono text-ok">
-                    {selected.settled_amount_usdc} USDC
+                    {selected.settled_amount_usdc} {selectedAsset.code}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
@@ -594,7 +624,7 @@ export default function ChildOrdersPage() {
                       loading={busyAction === `settle-${selected.id}`}
                       onClick={() => void handleSettle(selected)}
                     >
-                      Settle {selected.budget_usdc} USDC to Provider
+                      Settle {selected.budget_usdc} {selectedAsset.code} to Provider
                     </Button>
                     <p className="text-xs text-ink-3">
                       Settlement is permissionless once work is accepted. The coordination layer

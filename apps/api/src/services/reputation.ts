@@ -17,10 +17,14 @@ export async function getWalletReputationProfile(walletAddress: string) {
   const ownedParents = parents.filter((p) => p.owner === walletAddress);
   const approverParents = parents.filter((p) => p.approver === walletAddress);
 
-  const onchainSettledStroops = providerChildren.reduce(
-    (sum, c) => sum + BigInt(c.settled_amount),
-    0n,
-  );
+  const settledByAsset = {
+    USDC: 0n,
+    XLM: 0n,
+  };
+  for (const child of providerChildren) {
+    settledByAsset[child.asset_code] += BigInt(child.settled_amount);
+  }
+  const onchainSettledStroops = settledByAsset.USDC;
 
   const countFact = (type: string) => facts.filter((f) => f.factType === type).length;
 
@@ -35,6 +39,16 @@ export async function getWalletReputationProfile(walletAddress: string) {
       settledChildOrders: providerChildren.filter((c) => c.status === "Settled").length,
       totalSettledStroops: onchainSettledStroops.toString(),
       totalSettledUsdc: formatStroopsToUsdc(onchainSettledStroops),
+      settledByAsset: {
+        USDC: {
+          stroops: settledByAsset.USDC.toString(),
+          formatted: formatStroopsToUsdc(settledByAsset.USDC),
+        },
+        XLM: {
+          stroops: settledByAsset.XLM.toString(),
+          formatted: formatStroopsToUsdc(settledByAsset.XLM),
+        },
+      },
     },
     verifiedWorkflowFacts: {
       assignmentsCompleted: countFact("assignment_completed"),

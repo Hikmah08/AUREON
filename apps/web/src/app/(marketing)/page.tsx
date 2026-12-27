@@ -7,7 +7,7 @@ const WORKFLOW = [
   {
     step: "1",
     title: "Define the obligation",
-    body: "Create a parent order with a capped USDC budget, then allocate child orders that assign concrete work to specific providers.",
+    body: "Create a parent order with a capped USDC or XLM budget, then allocate child orders that assign concrete work to specific providers.",
     detail: "Parent and child orders · budget invariants",
   },
   {
@@ -19,8 +19,8 @@ const WORKFLOW = [
   {
     step: "3",
     title: "Fund escrow",
-    body: "USDC is deposited into the Soroban contract. Activation requires verified funding and a mutually confirmed agreement.",
-    detail: "USDC escrow · activation gate",
+    body: "USDC or native XLM is deposited into the Soroban contract. Activation requires verified funding and a mutually confirmed agreement.",
+    detail: "USDC / XLM escrow · activation gate",
   },
   {
     step: "4",

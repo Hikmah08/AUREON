@@ -1,5 +1,23 @@
 export type ParentStatus = "Active" | "Closed";
 
+export type AssetCode = "USDC" | "XLM";
+
+export interface AssetOverviewTotals {
+  assetCode: AssetCode;
+  totalBudgetStroops: string;
+  totalFundedStroops: string;
+  totalAllocatedStroops: string;
+  totalSettledStroops: string;
+  totalRefundedStroops: string;
+  totalEscrowRemainingStroops: string;
+  totalBudget: string;
+  totalFunded: string;
+  totalAllocated: string;
+  totalSettled: string;
+  totalRefunded: string;
+  totalEscrowRemaining: string;
+}
+
 export type ChildStatus =
   | "Created"
   | "Submitted"
@@ -25,6 +43,8 @@ export interface ParentOrder {
   open_child_count: number;
   status: ParentStatus;
   token_address: string | null;
+  asset_code: AssetCode;
+  asset_token_address: string;
   total_budget_usdc: string;
   funded_amount_usdc: string;
   allocated_budget_usdc: string;
@@ -52,6 +72,8 @@ export interface ChildOrder {
   dispute_reason: string | null;
   dispute_resolution: boolean | null;
   dispute_resolution_label: DisputeResolution | null;
+  asset_code: AssetCode;
+  asset_token_address: string;
   explorer_url: string;
   source: "stellar-soroban";
 }
@@ -81,6 +103,7 @@ export interface OverviewMetrics {
   totalSettledUsdc: string;
   totalRefundedUsdc: string;
   totalEscrowRemainingUsdc: string;
+  assets: Record<AssetCode, AssetOverviewTotals>;
   disputesRequiringAttention: ChildOrder[];
   recentParents: ParentOrder[];
   recentChildren: ChildOrder[];
@@ -100,6 +123,8 @@ export interface PreparedTransaction {
   simulationResult?: unknown;
   latestLedger: number;
   expiresInSeconds: number;
+  assetCode?: AssetCode;
+  assetTokenAddress?: string;
   disputeId?: string;
   disputeReason?: string;
   disputeEvidenceRefs?: string[];
@@ -113,6 +138,9 @@ export interface SubmittedTransactionResult {
   returnValue?: unknown;
   explorerUrl: string;
   errorResultXdr?: string;
+  assetCode?: AssetCode;
+  amountStroops?: string;
+  amountDisplay?: string;
 }
 
 export interface EvidenceRecord {
@@ -140,6 +168,7 @@ export interface OnchainParticipant {
   parent_ids: number[];
   child_ids: number[];
   settled_amount_stroops: string;
+  settled_by_asset?: Record<AssetCode, string>;
   source: "stellar-soroban";
 }
 
@@ -295,6 +324,7 @@ export interface OpenTaskSummary {
   acceptanceCriteria: AcceptanceCriterion[];
   budgetStroops: string;
   budgetUsdc: string;
+  assetCode: AssetCode;
   paymentAsset: string;
   submissionDeadline: string;
   reviewPeriodHours: number;
@@ -491,7 +521,12 @@ export interface DeadlinesResponse {
 export interface ReputationProfile {
   walletAddress: string;
   notice: string;
-  verifiedOnchainSummary: Record<string, number | string>;
+  verifiedOnchainSummary: Record<
+    string,
+    | number
+    | string
+    | Record<string, { stroops: string; formatted: string }>
+  >;
   verifiedWorkflowFacts: Record<string, number>;
   facts?: Array<{
     id: string;
@@ -532,6 +567,8 @@ export interface ContractMetadata {
   name: string;
   contractId: string;
   usdcContractId: string;
+  xlmContractId?: string;
+  assets?: Record<AssetCode, string>;
   network: string;
   networkPassphrase: string;
   rpcUrl: string;
@@ -562,7 +599,13 @@ export interface EvidenceIntegrityResponse {
 
 export interface ParentActivityResponse {
   parentId: number;
-  milestones: Array<{ type: string; label: string; status: string; amountUsdc?: string }>;
+  milestones: Array<{
+    type: string;
+    label: string;
+    status: string;
+    amountUsdc?: string;
+    assetCode?: AssetCode;
+  }>;
   auditEntries: AuditLogEntry[];
 }
 

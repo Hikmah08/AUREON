@@ -1,4 +1,13 @@
 import { z } from "zod";
+import {
+  ASSET_TOKEN_CONTRACT_PATTERN,
+  DEFAULT_ASSET_CODE,
+  DEFAULT_USDC_CONTRACT_ID,
+  DEFAULT_XLM_CONTRACT_ID,
+  assetCodeForToken,
+  isAssetCode,
+  type AssetCode,
+} from "../utils/assets.js";
 import { formatStroopsToUsdc } from "../utils/money.js";
 import { ContractCallError, extractContractErrorCode, CONTRACT_ERROR_MAP } from "../utils/errors.js";
 import type {
@@ -175,11 +184,41 @@ export function serializeScValue(value: unknown): unknown {
   return value;
 }
 
+export interface AssetMetadata {
+  assetCode: AssetCode;
+  assetTokenAddress: string;
+}
+
+function resolveParentAssetMetadata(
+  tokenAddress: string | null | undefined,
+  metadata?: AssetMetadata | null,
+): AssetMetadata {
+  const derived =
+    tokenAddress
+      ? assetCodeForToken(
+          tokenAddress,
+          DEFAULT_USDC_CONTRACT_ID,
+          DEFAULT_XLM_CONTRACT_ID,
+        )
+      : null;
+  const assetCode =
+    metadata && isAssetCode(metadata.assetCode)
+      ? metadata.assetCode
+      : derived ?? DEFAULT_ASSET_CODE;
+  const assetTokenAddress =
+    metadata?.assetTokenAddress &&
+    ASSET_TOKEN_CONTRACT_PATTERN.test(metadata.assetTokenAddress)
+      ? metadata.assetTokenAddress
+      : tokenAddress ?? DEFAULT_USDC_CONTRACT_ID;
+  return { assetCode, assetTokenAddress };
+}
+
 export function normalizeParentOrder(
   parentId: number,
   rawResult: unknown,
   explorerBaseUrl: string,
   contractId: string,
+  initialAssetMetadata?: AssetMetadata | null,
 ): ParentOrder {
   const unwrapped = unwrapRustResult(rawResult);
   const serialized = serializeScValue(unwrapped);
@@ -218,6 +257,10 @@ export function normalizeParentOrder(
 
   const unallocated = totalBudget - allocatedBudget;
   const remainingEscrow = fundedAmount - settledAmount - refundedAmount;
+  const assetMetadata = resolveParentAssetMetadata(
+    data.token_address,
+    initialAssetMetadata,
+  );
 
   return {
     id: parentId,
@@ -233,6 +276,8 @@ export function normalizeParentOrder(
     open_child_count: data.open_child_count,
     status: data.status as ParentStatus,
     token_address: data.token_address,
+    asset_code: assetMetadata.assetCode,
+    asset_token_address: assetMetadata.assetTokenAddress,
     total_budget_usdc: formatStroopsToUsdc(totalBudget),
     funded_amount_usdc: formatStroopsToUsdc(fundedAmount),
     allocated_budget_usdc: formatStroopsToUsdc(allocatedBudget),
@@ -250,6 +295,7 @@ export function normalizeChildOrder(
   rawResult: unknown,
   explorerBaseUrl: string,
   contractId: string,
+  initialAssetMetadata?: AssetMetadata | null,
 ): ChildOrder {
   const unwrapped = unwrapRustResult(rawResult);
   const serialized = serializeScValue(unwrapped);
@@ -283,6 +329,8 @@ export function normalizeChildOrder(
     disputeResolutionLabel = "UpholdRejection";
   }
 
+  const assetMetadata = resolveParentAssetMetadata(null, initialAssetMetadata);
+
   return {
     id: childId,
     parent_id: data.parent_id,
@@ -298,6 +346,8 @@ export function normalizeChildOrder(
     dispute_reason: data.dispute_reason,
     dispute_resolution: data.dispute_resolution,
     dispute_resolution_label: disputeResolutionLabel,
+    asset_code: assetMetadata.assetCode,
+    asset_token_address: assetMetadata.assetTokenAddress,
     explorer_url: `${explorerBaseUrl}/contract/${contractId}`,
     source: "stellar-soroban",
   };

@@ -16,6 +16,7 @@ import {
   EXPECTED_NETWORK,
   EXPLORER_BASE,
   USDC_CONTRACT_ID,
+  XLM_CONTRACT_ID,
   shortAddress,
 } from "@/lib/api";
 import {
@@ -134,9 +135,9 @@ export function TestnetFunds() {
             Get Testnet Funds
           </h2>
           <p className="mt-1 max-w-3xl text-xs leading-relaxed text-ink-3">
-            Stellar Testnet assets have no real value. Test XLM pays network transaction fees,
-            while test USDC funds AUREON escrow orders. Friendbot only distributes test XLM —
-            it never supplies USDC.
+            Stellar Testnet assets have no real value. Test XLM pays network transaction fees and
+            can fund XLM-denominated AUREON escrow orders; test USDC funds USDC-denominated escrow.
+            Friendbot only distributes test XLM — it never supplies USDC.
           </p>
         </div>
         <span className="shrink-0 rounded-full bg-info-soft px-2.5 py-1 text-[11px] font-medium text-info">
@@ -190,15 +191,25 @@ export function TestnetFunds() {
               Test XLM
             </h3>
             <span className="rounded-full bg-info-soft px-2 py-0.5 text-[11px] font-medium text-info">
-              Transaction fees
+              Fees &amp; escrow
             </span>
           </div>
 
           <p className="mt-3 text-xs leading-relaxed text-ink-2">
             XLM is Stellar&apos;s native asset. Keep test XLM in the same wallet that signs AUREON
             transactions so it can pay Stellar network fees and the minimum account reserve when
-            funding escrow, confirming agreements or settling work.
+            funding escrow, confirming agreements or settling work. XLM can also be selected as a
+            Parent Order&apos;s escrow asset through the native Stellar Asset Contract.
           </p>
+
+          <div className="mt-4">
+            <CopyableAddress
+              label="Configured XLM SAC contract"
+              value={XLM_CONTRACT_ID}
+              type="contract"
+              copyLabel="Copy XLM SAC contract address"
+            />
+          </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-2.5">
             <Button
@@ -297,14 +308,14 @@ export function TestnetFunds() {
               Test USDC
             </h3>
             <span className="rounded-full bg-ok-soft px-2 py-0.5 text-[11px] font-medium text-ok">
-              AUREON escrow
+              AUREON escrow option
             </span>
           </div>
 
           <p className="mt-3 text-xs leading-relaxed text-ink-2">
-            USDC is a separate Stellar asset issued for Testnet by Circle. AUREON escrow budgets,
-            provider payouts and refunds are denominated in test USDC; USDC does not pay network
-            fees. Friendbot never supplies USDC.
+            USDC is a separate Stellar asset issued for Testnet by Circle. When USDC is selected,
+            AUREON escrow budgets, provider payouts and refunds are denominated in test USDC; USDC
+            does not pay network fees. Friendbot never supplies USDC.
           </p>
 
           <div className="mt-4">
@@ -398,9 +409,10 @@ export function TestnetFunds() {
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span>
           <strong className="font-medium text-ink-2">XLM vs USDC:</strong> XLM is the native network
-          asset used for transaction fees. USDC is a separate issued test asset used for AUREON
-          escrow amounts. Both are free Testnet assets with no real-world value, and Stellar
-          periodically resets Testnet balances.
+          asset used for transaction fees and can also fund XLM-selected AUREON escrow. USDC is a
+          separate issued test asset available for USDC-selected AUREON escrow. Each Parent Order
+          uses one chosen asset and never combines XLM and USDC balances. Both are free Testnet
+          assets with no real-world value, and Stellar periodically resets Testnet balances.
         </span>
       </p>
     </section>

@@ -12,9 +12,11 @@ import {
   listParents,
 } from "../blockchain/aureon.js";
 import { parseAmountToStroops } from "../utils/money.js";
+import { ASSET_CODES } from "../utils/assets.js";
 import {
   positiveIntIdSchema,
   sha256HexSchema,
+  stellarContractIdSchema,
   stellarPublicKeySchema,
   txHashSchema,
 } from "../utils/validation.js";
@@ -109,6 +111,8 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         owner: { type: "string" },
         approver: { type: "string" },
         total_budget_usdc: { type: "string" },
+        asset_code: { type: "string", enum: ["USDC", "XLM"] },
+        asset_token_address: { type: "string" },
       },
       required: ["owner", "approver", "total_budget_usdc"],
     },
@@ -181,6 +185,8 @@ export async function executeMcpTool(
       return {
         parent_id: parent.id,
         status: parent.status,
+        asset_code: parent.asset_code,
+        asset_token_address: parent.asset_token_address,
         total_budget_usdc: parent.total_budget_usdc,
         funded_amount_usdc: parent.funded_amount_usdc,
         allocated_budget_usdc: parent.allocated_budget_usdc,
@@ -198,6 +204,8 @@ export async function executeMcpTool(
       return {
         child_id: child.id,
         parent_id: child.parent_id,
+        asset_code: child.asset_code,
+        asset_token_address: child.asset_token_address,
         status: child.status,
         submission_count: child.submission_count,
         evidence_hash: child.evidence_hash,
@@ -219,12 +227,18 @@ export async function executeMcpTool(
           owner: stellarPublicKeySchema,
           approver: stellarPublicKeySchema,
           total_budget_usdc: z.string(),
+          asset_code: z.enum(ASSET_CODES).optional(),
+          asset_token_address: stellarContractIdSchema.optional(),
         })
         .parse(args);
       return buildCreateParentTx({
         owner: parsed.owner,
         approver: parsed.approver,
         totalBudgetStroops: parseAmountToStroops(parsed.total_budget_usdc),
+        ...(parsed.asset_code ? { assetCode: parsed.asset_code } : {}),
+        ...(parsed.asset_token_address
+          ? { assetTokenAddress: parsed.asset_token_address }
+          : {}),
       });
     }
 
@@ -310,6 +324,11 @@ export function buildA2AAgentCard() {
       stellar: config.STELLAR_NETWORK,
       contractId: config.STELLAR_CONTRACT_ID,
       assetContractId: config.STELLAR_USDC_CONTRACT_ID,
+      xlmContractId: config.STELLAR_XLM_CONTRACT_ID,
+      assetContractIds: {
+        USDC: config.STELLAR_USDC_CONTRACT_ID,
+        XLM: config.STELLAR_XLM_CONTRACT_ID,
+      },
     },
     endpoints: {
       mcp: `${config.PUBLIC_API_URL}/api/mcp`,
