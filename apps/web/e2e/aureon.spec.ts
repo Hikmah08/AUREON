@@ -391,6 +391,73 @@ const DISPUTE_LIST_ITEM = {
   enhancedRecords: [ENHANCED_DISPUTE],
 };
 
+const TASK_OTHER = {
+  id: "11111111-1111-4111-8111-111111111111",
+  parentOnchainId: 2,
+  founderAddress: APPROVER,
+  approverAddress: APPROVER,
+  title: "Market research verification report",
+  description:
+    "Produce a structured market research verification report with primary-source citations and reproducible evidence.",
+  deliverables: ["Final report", "Source appendix"],
+  acceptanceCriteria: [
+    {
+      criterionKey: "sources",
+      title: "Primary sources cited",
+      description: "Every material claim cites a verifiable primary source.",
+      required: true,
+      verificationHint: "Check the appendix against public filings.",
+    },
+  ],
+  budgetStroops: "80000000",
+  budgetUsdc: "8.00",
+  paymentAsset: USDC_ID,
+  submissionDeadline: "2027-01-15T12:00:00.000Z",
+  reviewPeriodHours: 120,
+  revisionAllowance: 2,
+  revisionWindowHours: 72,
+  verificationCategory: "research_analysis",
+  status: "open",
+  assignedProviderAddress: null as string | null,
+  assignedChildOnchainId: null as number | null,
+  createdAt: "2026-12-20T08:00:00.000Z",
+  updatedAt: "2026-12-20T08:00:00.000Z",
+};
+
+const TASK_OWN = {
+  ...TASK_OTHER,
+  id: "22222222-2222-4222-8222-222222222222",
+  founderAddress: OWNER,
+  approverAddress: OWNER,
+  title: "Data pipeline audit",
+  description:
+    "Audit the indexing pipeline and produce a remediation report covering failures and retries.",
+  deliverables: ["Audit report", "Remediation checklist"],
+  budgetUsdc: "12.00",
+  budgetStroops: "120000000",
+  verificationCategory: "software_development",
+};
+
+const TASK_APPLICATION = {
+  id: "33333333-3333-4333-8333-333333333333",
+  taskId: TASK_OWN.id,
+  providerAddress: PROVIDER_A,
+  message: "I have delivered similar data pipeline audits with reproducible evidence.",
+  status: "pending",
+  createdAt: "2026-12-21T09:00:00.000Z",
+  updatedAt: "2026-12-21T09:00:00.000Z",
+};
+
+const TASK_APPLICATION_OTHER = {
+  id: "44444444-4444-4444-8444-444444444444",
+  taskId: TASK_OTHER.id,
+  providerAddress: PROVIDER_A,
+  message: "I have completed several market research verification engagements.",
+  status: "pending",
+  createdAt: "2026-12-21T10:00:00.000Z",
+  updatedAt: "2026-12-21T10:00:00.000Z",
+};
+
 const EVIDENCE_RECORD = {
   id: EV_1_ID,
   child_onchain_id: 4,
@@ -685,6 +752,11 @@ async function installApiMocks(
   const requests: RecordedRequest[] = [];
   const evidenceRecords = options.evidenceRecords ?? [EVIDENCE_RECORD];
   let sessionWallet: string | null = null;
+  let mockTasks = [
+    { ...TASK_OTHER, applicationCount: 1, viewerApplication: null as typeof TASK_APPLICATION | null },
+    { ...TASK_OWN, applicationCount: 1, viewerApplication: null as typeof TASK_APPLICATION | null },
+  ];
+  let mockTaskApplications = [{ ...TASK_APPLICATION }, { ...TASK_APPLICATION_OTHER }];
 
   await page.route("**/api/**", async (route) => {
     const req = route.request();
@@ -1113,6 +1185,178 @@ async function installApiMocks(
         approvedParents: [],
         assignedChildren: address === PROVIDER_B ? [CHILD_DISPUTED] : [],
       });
+    }
+
+    /* ---------------- Explore Tasks ---------------- */
+    const taskViewer = req.headers()["authorization"] ? (sessionWallet ?? OWNER) : null;
+    const taskSummary = (task: (typeof mockTasks)[number]) => {
+      const apps = mockTaskApplications.filter((app) => app.taskId === task.id);
+      return {
+        ...task,
+        applicationCount: apps.length,
+        viewerApplication: taskViewer
+          ? apps.find((app) => app.providerAddress === taskViewer) ?? null
+          : null,
+      };
+    };
+    const taskDetail = (task: (typeof mockTasks)[number]) => {
+      const summary = taskSummary(task);
+      const isOwner = taskViewer === task.founderAddress;
+      return {
+        ...summary,
+        isOwner,
+        canApply:
+          Boolean(taskViewer) &&
+          !isOwner &&
+          task.status === "open" &&
+          summary.viewerApplication === null,
+        ...(isOwner
+          ? { applications: mockTaskApplications.filter((app) => app.taskId === task.id) }
+          : {}),
+      };
+    };
+    if (path === "/api/tasks" && method === "GET") {
+      return ok(
+        route,
+        mockTasks
+          .filter((task) => task.status === "open")
+          .filter((task) => !taskViewer || task.founderAddress !== taskViewer)
+          .map(taskSummary),
+      );
+    }
+    if (path === "/api/tasks/mine" && method === "GET") {
+      if (!taskViewer) return fail(route, 401, "UNAUTHORIZED", "Authentication required.");
+      return ok(
+        route,
+        mockTasks
+          .filter((task) => task.founderAddress === taskViewer)
+          .map(taskDetail),
+      );
+    }
+    if (path === "/api/tasks/applications/mine" && method === "GET") {
+      if (!taskViewer) return fail(route, 401, "UNAUTHORIZED", "Authentication required.");
+      return ok(
+        route,
+        mockTaskApplications
+          .filter((app) => app.providerAddress === taskViewer)
+          .map((app) => {
+            const task = mockTasks.find((item) => item.id === app.taskId);
+            return task ? { ...app, task: taskSummary(task) } : null;
+          })
+          .filter(Boolean),
+      );
+    }
+    if (path === "/api/tasks" && method === "POST") {
+      if (!taskViewer) return fail(route, 401, "UNAUTHORIZED", "Authentication required.");
+      const created = {
+        ...TASK_OTHER,
+        id: crypto.randomUUID(),
+        parentOnchainId: Number(json?.parentOnchainId ?? 2),
+        founderAddress: taskViewer,
+        approverAddress: taskViewer,
+        title: String(json?.title ?? "New task"),
+        description: String(json?.description ?? ""),
+        deliverables: Array.isArray(json?.deliverables) ? (json.deliverables as string[]) : [],
+        acceptanceCriteria: Array.isArray(json?.acceptanceCriteria)
+          ? (json.acceptanceCriteria as typeof TASK_OTHER.acceptanceCriteria)
+          : TASK_OTHER.acceptanceCriteria,
+        budgetUsdc: String(json?.budgetUsdc ?? "1.00"),
+        budgetStroops: "10000000",
+        submissionDeadline: String(json?.submissionDeadline ?? TASK_OTHER.submissionDeadline),
+        verificationCategory: String(json?.verificationCategory ?? "general"),
+        status: "open",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        applicationCount: 0,
+        viewerApplication: null,
+      };
+      mockTasks = [created, ...mockTasks];
+      return ok(route, taskDetail(created), 201);
+    }
+    const taskMatch = path.match(/^\/api\/tasks\/([^/]+)$/);
+    if (taskMatch && method === "GET") {
+      const task = mockTasks.find((item) => item.id === taskMatch[1]);
+      if (!task) return fail(route, 404, "NOT_FOUND", "Task not found.");
+      return ok(route, taskDetail(task));
+    }
+    const taskApplyMatch = path.match(/^\/api\/tasks\/([^/]+)\/applications$/);
+    if (taskApplyMatch && method === "POST") {
+      if (!taskViewer) return fail(route, 401, "UNAUTHORIZED", "Authentication required.");
+      const task = mockTasks.find((item) => item.id === taskApplyMatch[1]);
+      if (!task) return fail(route, 404, "NOT_FOUND", "Task not found.");
+      const application = {
+        id: crypto.randomUUID(),
+        taskId: task.id,
+        providerAddress: taskViewer,
+        message: String(json?.message ?? ""),
+        status: "pending",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      mockTaskApplications.push(application);
+      return ok(route, application, 201);
+    }
+    const taskDecisionMatch = path.match(
+      /^\/api\/tasks\/([^/]+)\/applications\/([^/]+)\/(accept|reject)$/,
+    );
+    if (taskDecisionMatch && method === "POST") {
+      if (!taskViewer) return fail(route, 401, "UNAUTHORIZED", "Authentication required.");
+      const task = mockTasks.find((item) => item.id === taskDecisionMatch[1]);
+      if (!task) return fail(route, 404, "NOT_FOUND", "Task not found.");
+      if (task.founderAddress !== taskViewer) {
+        return fail(route, 403, "FORBIDDEN", "Only the task founder may manage applications.");
+      }
+      const target = mockTaskApplications.find((app) => app.id === taskDecisionMatch[2]);
+      if (!target) return fail(route, 404, "NOT_FOUND", "Application not found.");
+      if (taskDecisionMatch[3] === "accept") {
+        mockTaskApplications = mockTaskApplications.map((app) =>
+          app.taskId === task.id
+            ? {
+                ...app,
+                status: app.id === target.id ? "accepted" : app.status === "pending" ? "rejected" : app.status,
+              }
+            : app,
+        );
+        task.status = "assigned";
+        task.assignedProviderAddress = target.providerAddress;
+      } else {
+        const appIndex = mockTaskApplications.findIndex((app) => app.id === target.id);
+        if (appIndex >= 0) {
+          mockTaskApplications[appIndex] = { ...mockTaskApplications[appIndex]!, status: "rejected" };
+        }
+      }
+      return ok(route, taskDetail(task));
+    }
+    const taskCancelMatch = path.match(/^\/api\/tasks\/([^/]+)\/cancel$/);
+    if (taskCancelMatch && method === "POST") {
+      if (!taskViewer) return fail(route, 401, "UNAUTHORIZED", "Authentication required.");
+      const task = mockTasks.find((item) => item.id === taskCancelMatch[1]);
+      if (!task) return fail(route, 404, "NOT_FOUND", "Task not found.");
+      if (task.founderAddress !== taskViewer) {
+        return fail(route, 403, "FORBIDDEN", "Only the task founder may cancel this task.");
+      }
+      task.status = "cancelled";
+      mockTaskApplications = mockTaskApplications.map((app) =>
+        app.taskId === task.id && (app.status === "pending" || app.status === "accepted")
+          ? { ...app, status: "cancelled" }
+          : app,
+      );
+      return ok(route, taskDetail(task));
+    }
+    const taskChildOrderMatch = path.match(/^\/api\/tasks\/([^/]+)\/child-order$/);
+    if (taskChildOrderMatch && method === "POST") {
+      if (!taskViewer) return fail(route, 401, "UNAUTHORIZED", "Authentication required.");
+      const task = mockTasks.find((item) => item.id === taskChildOrderMatch[1]);
+      if (!task) return fail(route, 404, "NOT_FOUND", "Task not found.");
+      if (task.founderAddress !== taskViewer) {
+        return fail(route, 403, "FORBIDDEN", "Only the task founder may link a Child Order.");
+      }
+      const childOnchainId = Number(json?.childOnchainId);
+      if (!Number.isSafeInteger(childOnchainId) || childOnchainId <= 0) {
+        return fail(route, 400, "VALIDATION_ERROR", "Invalid Child Order ID.");
+      }
+      task.assignedChildOnchainId = childOnchainId;
+      return ok(route, taskDetail(task));
     }
 
     /* ---------------- Interoperability ---------------- */
@@ -2499,5 +2743,138 @@ test.describe("Dashboard Testnet funds", () => {
       `https://friendbot.stellar.org/?addr=${OWNER}`,
       `https://friendbot.stellar.org/?addr=${OWNER}`,
     ]);
+  });
+});
+
+test.describe("Explore Tasks", () => {
+  test("lists open tasks from other founders, filters, hides own tasks and opens details", async ({
+    page,
+  }) => {
+    await installFreighterMock(page, { address: OWNER });
+    await installApiMocks(page);
+    await page.goto("/tasks");
+
+    await expect(page.getByRole("heading", { name: "Explore Tasks" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Market research verification report" }),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Data pipeline audit" })).toBeVisible();
+
+    await connectWallet(page);
+    await expect(page.getByRole("heading", { name: "Data pipeline audit" })).toBeHidden();
+    await expect(
+      page.getByRole("heading", { name: "Market research verification report" }),
+    ).toBeVisible();
+
+    await page.getByLabel("Search open tasks").fill("astrophysics");
+    await expect(page.getByText("No tasks match your filters")).toBeVisible();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+
+    await page.getByLabel("Filter by category").selectOption("software_development");
+    await expect(page.getByText("No tasks match your filters")).toBeVisible();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Market research verification report" }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "View details" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Market research verification report" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("8.00 USDC", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Primary sources cited")).toBeVisible();
+    await expect(dialog.getByText("Final report")).toBeVisible();
+    await expect(dialog.getByLabel("Application message")).toBeVisible();
+    await dialog.getByRole("button", { name: "Close dialog" }).click();
+
+    await page.getByRole("button", { name: /My applications \(0\)/ }).click();
+    await expect(page.getByText("No applications yet")).toBeVisible();
+  });
+
+  test("allows a provider to apply to an open task and tracks the application", async ({
+    page,
+  }) => {
+    await installFreighterMock(page, { address: PROVIDER_B });
+    const { requests } = await installApiMocks(page);
+    await page.goto("/tasks");
+    await connectWallet(page);
+
+    const card = page.locator("article").filter({
+      hasText: "Market research verification report",
+    });
+    await card.getByRole("button", { name: "View details" }).click();
+    const dialog = page.getByRole("dialog", { name: "Market research verification report" });
+    await dialog
+      .getByLabel("Application message")
+      .fill("I can deliver this report with verified primary sources.");
+    await dialog.getByRole("button", { name: "Apply to task" }).click();
+
+    await expect(
+      page.getByText("Application submitted. You can track its status in My applications."),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: /My applications \(1\)/ })).toBeVisible();
+    const applicationCard = page.locator("article").filter({
+      hasText: "Market research verification report",
+    });
+    await expect(applicationCard.getByText("Pending")).toBeVisible();
+    await expect(
+      applicationCard.getByText("I can deliver this report with verified primary sources."),
+    ).toBeVisible();
+
+    const apply = findRequest(
+      requests,
+      "POST",
+      "/api/tasks/11111111-1111-4111-8111-111111111111/applications",
+    );
+    expect(apply?.auth).toBe(`Bearer ${MOCK_TOKEN}`);
+    expect(apply?.json).toMatchObject({
+      message: "I can deliver this report with verified primary sources.",
+    });
+  });
+
+  test("allows a founder to review applications and accept a provider", async ({ page }) => {
+    await installFreighterMock(page, { address: APPROVER });
+    const { requests } = await installApiMocks(page);
+    await page.goto("/tasks");
+    await connectWallet(page);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByText("Session active")).toBeVisible();
+
+    await expect(
+      page.getByRole("heading", { name: "Market research verification report" }),
+    ).toBeHidden();
+
+    await expect(
+      page.getByRole("button", { name: /My tasks \(1\)/ }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: /My tasks \(1\)/ }).click();
+    const card = page.locator("article").filter({
+      hasText: "Market research verification report",
+    });
+    await expect(card.getByText("APPLICATIONS (1)")).toBeVisible();
+    await expect(
+      card.getByText("I have completed several market research verification engagements."),
+    ).toBeVisible();
+    await card.getByRole("button", { name: "Accept" }).click();
+
+    await expect(
+      page.getByText(/Provider accepted in the marketplace\. This does not create an on-chain Child Order/),
+    ).toBeVisible();
+    await expect(card.getByText("Provider accepted", { exact: true })).toBeVisible();
+    await expect(card.getByText("Marketplace acceptance only:")).toBeVisible();
+    await expect(card.getByText("Listing: assigned")).toBeVisible();
+
+    await card.getByLabel("Child Order ID").fill("77");
+    await card.getByRole("button", { name: "Link Child Order" }).click();
+    await expect(
+      page.getByText(/Child Order #77 linked to this task/),
+    ).toBeVisible();
+    await expect(card.getByText(/On-chain Child Order #77 is linked/)).toBeVisible();
+
+    const acceptCall = findRequest(
+      requests,
+      "POST",
+      "/api/tasks/11111111-1111-4111-8111-111111111111/applications/44444444-4444-4444-8444-444444444444/accept",
+    );
+    expect(acceptCall?.auth).toBe(`Bearer ${MOCK_TOKEN}`);
   });
 });

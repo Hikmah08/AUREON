@@ -17,6 +17,10 @@ import type {
   HealthResponse,
   HorizonTransactionSummary,
   McpTool,
+  OpenTaskDetail,
+  OpenTaskSummary,
+  ProviderTaskApplication,
+  TaskApplication,
   OnchainParticipant,
   OverviewMetrics,
   ParentActivityResponse,
@@ -427,6 +431,62 @@ export const api = {
     apiRequest<AgreementRecord>(`/agreements/${id}/activate`, {
       method: "POST",
       body: childOnchainId ? { childOnchainId } : {},
+    }),
+
+  /* ---------------- Explore Tasks ---------------- */
+  listOpenTasks: (params?: {
+    search?: string;
+    category?: VerificationCategory;
+    sort?: "recent" | "deadline" | "budget_high" | "budget_low";
+  }) => apiRequest<OpenTaskSummary[]>(`/tasks${qs({ ...params })}`),
+  getOpenTask: (taskId: string) =>
+    apiRequest<OpenTaskDetail>(`/tasks/${encodeURIComponent(taskId)}`),
+  listMyOpenTasks: () => apiRequest<OpenTaskDetail[]>("/tasks/mine"),
+  listMyTaskApplications: () =>
+    apiRequest<ProviderTaskApplication[]>("/tasks/applications/mine"),
+  createOpenTask: (payload: {
+    parentOnchainId: number;
+    title: string;
+    description: string;
+    deliverables: string[];
+    acceptanceCriteria: Array<{
+      criterionKey: string;
+      title: string;
+      description: string;
+      required: boolean;
+      verificationHint?: string;
+    }>;
+    budgetUsdc: string;
+    submissionDeadline: string;
+    reviewPeriodHours?: number;
+    revisionAllowance?: number;
+    revisionWindowHours?: number;
+    verificationCategory?: VerificationCategory;
+  }) => apiRequest<OpenTaskDetail>("/tasks", { method: "POST", body: payload }),
+  applyToOpenTask: (taskId: string, message: string) =>
+    apiRequest<TaskApplication>(`/tasks/${encodeURIComponent(taskId)}/applications`, {
+      method: "POST",
+      body: { message },
+    }),
+  acceptTaskApplication: (taskId: string, applicationId: string) =>
+    apiRequest<OpenTaskDetail>(
+      `/tasks/${encodeURIComponent(taskId)}/applications/${encodeURIComponent(applicationId)}/accept`,
+      { method: "POST", body: {} },
+    ),
+  rejectTaskApplication: (taskId: string, applicationId: string) =>
+    apiRequest<OpenTaskDetail>(
+      `/tasks/${encodeURIComponent(taskId)}/applications/${encodeURIComponent(applicationId)}/reject`,
+      { method: "POST", body: {} },
+    ),
+  cancelOpenTask: (taskId: string) =>
+    apiRequest<OpenTaskDetail>(`/tasks/${encodeURIComponent(taskId)}/cancel`, {
+      method: "POST",
+      body: {},
+    }),
+  linkOpenTaskChildOrder: (taskId: string, childOnchainId: number) =>
+    apiRequest<OpenTaskDetail>(`/tasks/${encodeURIComponent(taskId)}/child-order`, {
+      method: "POST",
+      body: { childOnchainId },
     }),
 
   /* ---------------- Verification ---------------- */

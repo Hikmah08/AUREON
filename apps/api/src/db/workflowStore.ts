@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import type { PoolClient } from "pg";
 import { dbQuery, isDatabaseConfigured } from "./pool.js";
 import { ServiceUnavailableError } from "../utils/errors.js";
 import type {
@@ -107,21 +108,31 @@ export async function getPersistenceMode(): Promise<"postgres" | "local-store"> 
 // =========================================================================
 // Audit Events (append-only)
 // =========================================================================
-export async function appendAuditEvent(event: AuditEvent): Promise<void> {
+const INSERT_AUDIT_EVENT_SQL = `INSERT INTO audit_events (id, entity_type, entity_id, event_type, actor_address, payload, created_at)
+   VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7)`;
+
+function auditEventParams(event: AuditEvent): unknown[] {
+  return [
+    event.id,
+    event.entityType,
+    event.entityId,
+    event.eventType,
+    event.actorAddress,
+    JSON.stringify(event.payload),
+    event.createdAt,
+  ];
+}
+
+export async function appendAuditEvent(
+  event: AuditEvent,
+  client?: PoolClient,
+): Promise<void> {
+  if (client) {
+    await client.query(INSERT_AUDIT_EVENT_SQL, auditEventParams(event));
+    return;
+  }
   if (await canUsePostgres()) {
-    await dbQuery(
-      `INSERT INTO audit_events (id, entity_type, entity_id, event_type, actor_address, payload, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7)`,
-      [
-        event.id,
-        event.entityType,
-        event.entityId,
-        event.eventType,
-        event.actorAddress,
-        JSON.stringify(event.payload),
-        event.createdAt,
-      ],
-    );
+    await dbQuery(INSERT_AUDIT_EVENT_SQL, auditEventParams(event));
     return;
   }
   memoryStore.auditEvents.unshift(event);

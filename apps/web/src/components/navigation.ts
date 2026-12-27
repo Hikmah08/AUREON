@@ -2,6 +2,7 @@ import {
   ArrowLeftRight,
   Bot,
   Briefcase,
+  Compass,
   Cpu,
   FileCheck2,
   FileSignature,
@@ -26,6 +27,7 @@ export const NAV_GROUPS = [
   {
     label: "Work",
     items: [
+      { href: "/tasks", label: "Explore Tasks", icon: Compass },
       { href: "/orders", label: "Parent Orders", icon: Layers },
       { href: "/children", label: "Child Orders", icon: GitBranch },
       { href: "/agreements", label: "Agreements", icon: FileSignature },

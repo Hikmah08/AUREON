@@ -22,6 +22,7 @@ import { agreementRoutes } from "./routes/agreements.js";
 import { verificationRoutes } from "./routes/verification.js";
 import { deadlineRoutes } from "./routes/deadlines.js";
 import { reputationRoutes } from "./routes/reputation.js";
+import { taskRoutes } from "./routes/tasks.js";
 import { processDueDeadlines } from "./services/deadlines.js";
 import { PostgresRateLimitStore } from "./services/rateLimitStore.js";
 import { AppError, isDatabaseConnectionError } from "./utils/errors.js";
@@ -366,6 +367,7 @@ export async function buildApp(options?: { logger?: boolean }) {
   await app.register(verificationRoutes, { prefix: "/api" });
   await app.register(deadlineRoutes, { prefix: "/api" });
   await app.register(reputationRoutes, { prefix: "/api" });
+  await app.register(taskRoutes, { prefix: "/api" });
   await app.register(disputeRoutes, { prefix: "/api" });
   await app.register(agentRoutes, { prefix: "/api" });
   await app.register(evidenceRoutes, { prefix: "/api" });

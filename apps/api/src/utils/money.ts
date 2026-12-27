@@ -4,6 +4,8 @@
  */
 export const STROOPS_DECIMALS = 7;
 export const STROOPS_SCALE = 10_000_000n;
+/** Maximum positive value representable by a signed 128-bit Soroban token amount. */
+export const MAX_STROOPS = (1n << 127n) - 1n;
 
 export function formatStroopsToUsdc(raw: string | bigint | number): string {
   const value = typeof raw === "bigint" ? raw : BigInt(raw);

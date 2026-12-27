@@ -82,6 +82,7 @@ function statusTone(value: string): Tone {
       "WALLET_SIGN",
       "INPUT_REQUIRED",
       "AWAITING_EVIDENCE",
+      "AWAITING_CHILD_ORDER",
       "PAUSED",
       "AWAITING_VERIFICATION",
     ].includes(normalized)
@@ -102,6 +103,7 @@ function statusTone(value: string): Tone {
       "WORKING",
       "QUEUED",
       "RUNNING",
+      "CHILD_ORDER_LINKED",
     ].includes(normalized)
   ) {
     return "accent";
