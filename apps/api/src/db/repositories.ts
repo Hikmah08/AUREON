@@ -196,14 +196,43 @@ export async function recordTransaction(tx: {
   );
 }
 
-export async function listTransactionsFromDb(limit = 50, offset = 0) {
+export async function listTransactionsFromDb(
+  limit = 50,
+  offset = 0,
+  filters?: {
+    accountAddress?: string;
+    parentOnchainIds?: number[];
+    childOnchainIds?: number[];
+  },
+) {
   requireDb();
-  const rows = await dbQuery(
-    `SELECT * FROM blockchain_transactions ORDER BY submitted_at DESC LIMIT $1 OFFSET $2`,
-    [limit, offset],
-  );
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+  if (filters?.accountAddress) {
+    params.push(filters.accountAddress);
+    conditions.push(
+      `(sender_address = $${params.length} OR recipient_address = $${params.length})`,
+    );
+  }
+  if (filters?.parentOnchainIds && filters.parentOnchainIds.length > 0) {
+    params.push(filters.parentOnchainIds);
+    conditions.push(`parent_onchain_id = ANY($${params.length}::int[])`);
+  }
+  if (filters?.childOnchainIds && filters.childOnchainIds.length > 0) {
+    params.push(filters.childOnchainIds);
+    conditions.push(`child_onchain_id = ANY($${params.length}::int[])`);
+  }
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(" OR ")}` : "";
   const countRes = await dbQuery<{ count: string }>(
-    "SELECT COUNT(*)::text AS count FROM blockchain_transactions",
+    `SELECT COUNT(*)::text AS count FROM blockchain_transactions ${where}`,
+    params,
+  );
+  const pagedParams = [...params, limit, offset];
+  const rows = await dbQuery(
+    `SELECT * FROM blockchain_transactions ${where}
+     ORDER BY submitted_at DESC
+     LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+    pagedParams,
   );
   return {
     items: rows.rows,

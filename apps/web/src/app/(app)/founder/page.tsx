@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Briefcase,
@@ -38,7 +38,7 @@ import {
 } from "@/components/ui";
 
 export default function FounderDeskPage() {
-  const { address, ensureAuth } = useWallet();
+  const { address, authToken, ensureAuth } = useWallet();
   const [parents, setParents] = useState<ParentOrder[]>([]);
   const [children, setChildren] = useState<ChildOrder[]>([]);
   const [agreements, setAgreements] = useState<AgreementRecord[]>([]);
@@ -50,6 +50,7 @@ export default function FounderDeskPage() {
   const [sweeping, setSweeping] = useState(false);
 
   const [selectedChildId, setSelectedChildId] = useState<number | null>(null);
+  const selectedChildIdRef = useRef<number | null>(null);
   const [evidenceState, setEvidenceState] = useState<EvidenceChildResponse | null>(null);
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [evidenceError, setEvidenceError] = useState<string | null>(null);
@@ -109,6 +110,7 @@ export default function FounderDeskPage() {
         setAgreements(a);
         setDecisions(v.decisions);
         setDeadlines(d.events);
+        setError(null);
 
         const pendingIds = Array.from(
           new Set([
@@ -118,8 +120,9 @@ export default function FounderDeskPage() {
             ...c.filter((item) => item.status === "Submitted").map((item) => item.id),
           ]),
         );
-        if (pendingIds.length > 0) {
-          setSelectedChildId((prev) => prev ?? pendingIds[0]!);
+        if (pendingIds.length > 0 && selectedChildIdRef.current === null) {
+          selectedChildIdRef.current = pendingIds[0]!;
+          setSelectedChildId(pendingIds[0]!);
           void loadEvidence(pendingIds[0]!);
         }
       })
@@ -132,9 +135,10 @@ export default function FounderDeskPage() {
     return () => {
       active = false;
     };
-  }, [loadEvidence]);
+  }, [loadEvidence, authToken]);
 
   function inspectChild(childId: number | null) {
+    selectedChildIdRef.current = childId;
     setSelectedChildId(childId);
     if (childId === null) {
       setEvidenceState(null);

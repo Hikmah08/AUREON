@@ -26,12 +26,14 @@ import type {
   OnchainParticipant,
   OverviewMetrics,
   ParentActivityResponse,
+  ParentAssetIntentChallenge,
   ParentOrder,
   PreparedTransaction,
   RegisteredAgent,
   ReputationProfile,
   StellarHealthResponse,
   SubmittedTransactionResult,
+  TaskDeliverablesResponse,
   VerificationCategory,
   VerificationChildResponse,
   VerificationDecisionRecord,
@@ -190,10 +192,13 @@ export async function apiRequest<T>(
 const inFlight = new Map<string, Promise<unknown>>();
 
 function sharedRequest<T>(path: string): Promise<T> {
-  const pending = inFlight.get(path) as Promise<T> | undefined;
+  // Scope the in-flight cache to the active bearer token so a wallet switch can
+  // never reuse a request started by a different account.
+  const key = `${getApiAuthToken() ?? "anonymous"}:${path}`;
+  const pending = inFlight.get(key) as Promise<T> | undefined;
   if (pending) return pending;
-  const request = apiRequest<T>(path).finally(() => inFlight.delete(path));
-  inFlight.set(path, request);
+  const request = apiRequest<T>(path).finally(() => inFlight.delete(key));
+  inFlight.set(key, request);
   return request;
 }
 
@@ -218,7 +223,11 @@ export const api = {
   getContract: () => apiRequest<ContractMetadata>("/contract"),
 
   /* ---------------- Overview, parent & child orders ---------------- */
-  getOverview: () => sharedRequest<OverviewMetrics>("/overview"),
+  getOverview: (options?: { fresh?: boolean }) =>
+    options?.fresh
+      ? apiRequest<OverviewMetrics>("/overview")
+      : sharedRequest<OverviewMetrics>("/overview"),
+  getPublicStats: () => sharedRequest<OverviewMetrics>("/stats"),
 
   listParents: (params?: { status?: string; owner?: string; limit?: number }) =>
     apiRequest<ParentOrder[]>(`/parents${qs({ limit: 100, ...params })}`),
@@ -415,6 +424,8 @@ export const api = {
       required: boolean;
     }>;
     budgetUsdc: string;
+    paymentAsset?: string;
+    assetCode?: AssetCode;
     submissionDeadline: string;
     reviewPeriodHours?: number;
     revisionAllowance?: number;
@@ -512,6 +523,15 @@ export const api = {
       method: "POST",
       body: { childOnchainId },
     }),
+  getTaskDeliverables: (taskId: string) =>
+    apiRequest<TaskDeliverablesResponse>(
+      `/tasks/${encodeURIComponent(taskId)}/deliverables`,
+    ),
+  submitTaskDeliverable: (taskId: string, formData: FormData, token?: string) =>
+    apiRequest<EvidenceRecord>(
+      `/tasks/${encodeURIComponent(taskId)}/deliverables`,
+      { method: "POST", formData, ...(token ? { token } : {}) },
+    ),
 
   /* ---------------- Verification ---------------- */
   getVerificationStatus: (childId?: number) =>
@@ -642,12 +662,20 @@ export const api = {
   },
 
   /* ---------------- Transactions (submission & history) ---------------- */
-  listTransactions: (limit = 50) =>
-    sharedRequest<{
-      source: string;
-      contractExplorerUrl: string;
-      items: HorizonTransactionSummary[];
-    }>(`/transactions${qs({ limit })}`),
+  listTransactions: (limit = 50, options?: { fresh?: boolean }) => {
+    const path = `/transactions${qs({ limit })}`;
+    return options?.fresh
+      ? apiRequest<{
+          source: string;
+          contractExplorerUrl: string;
+          items: HorizonTransactionSummary[];
+        }>(path)
+      : sharedRequest<{
+          source: string;
+          contractExplorerUrl: string;
+          items: HorizonTransactionSummary[];
+        }>(path);
+  },
 
   getTransactionStatus: (txHash: string) =>
     apiRequest<SubmittedTransactionResult>(`/transactions/${encodeURIComponent(txHash)}`),
@@ -686,15 +714,29 @@ export const api = {
     amountStroops?: string;
     assetCode?: AssetCode;
     assetTokenAddress?: string;
+    assetIntent?: {
+      nonce: string;
+      expiresAt: string;
+      signature?: string;
+      signedChallengeXdr?: string;
+    };
     waitForConfirmation?: boolean;
-    disputeId?: string;
     disputeReason?: string;
     disputeEvidenceRefs?: string[];
   }) =>
     apiRequest<SubmittedTransactionResult>("/transactions/submit", {
       method: "POST",
       body: payload,
-      token: null,
+    }),
+
+  createParentAssetIntent: (payload: {
+    signedXdr: string;
+    assetCode: AssetCode;
+    assetTokenAddress: string;
+  }) =>
+    apiRequest<ParentAssetIntentChallenge>("/transactions/asset-intent", {
+      method: "POST",
+      body: payload,
     }),
 
   /* ---------------- Agents ---------------- */

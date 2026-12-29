@@ -54,7 +54,13 @@ let createdAgreementIds: string[] = [];
 let createdChildIds: number[] = [];
 let createdWallets: string[] = [];
 
-async function createActiveAgreement(childId: number, owner: string, provider: string, approver: string) {
+async function createActiveAgreement(
+  childId: number,
+  owner: string,
+  provider: string,
+  approver: string,
+  verificationConfig?: { requireDualApproval: boolean },
+) {
   const ag = await createAgreement(
     {
       parentOnchainId: 5,
@@ -71,6 +77,7 @@ async function createActiveAgreement(childId: number, owner: string, provider: s
       budgetUsdc: "12",
       submissionDeadline: new Date(Date.now() + 86400_000).toISOString(),
       verificationCategory: "research_analysis",
+      ...(verificationConfig ? { verificationConfig } : {}),
     },
     owner,
   );
@@ -117,6 +124,44 @@ describe("Verification Decision Matrix (Part 4)", () => {
 });
 
 describe("Dual Verification Engine & Settlement Gate", () => {
+  it("blocks settlement without an agreement or when dual approval is disabled", async () => {
+    const owner = Keypair.random().publicKey();
+    const provider = Keypair.random().publicKey();
+    const approver = Keypair.random().publicKey();
+    const childWithoutAgreement = nextTestChildId();
+    createdChildIds.push(childWithoutAgreement);
+    createdWallets.push(owner, provider, approver);
+
+    await assert.rejects(
+      () =>
+        assertSettlementEligibility({
+          childOnchainId: childWithoutAgreement,
+          onchainStatus: "Accepted",
+          parentFundedAmount: "120000000",
+        }),
+      (e: unknown) => e instanceof ConflictError,
+    );
+
+    const childWithoutDualGate = nextTestChildId();
+    createdChildIds.push(childWithoutDualGate);
+    await createActiveAgreement(
+      childWithoutDualGate,
+      owner,
+      provider,
+      approver,
+      { requireDualApproval: false },
+    );
+    await assert.rejects(
+      () =>
+        assertSettlementEligibility({
+          childOnchainId: childWithoutDualGate,
+          onchainStatus: "Accepted",
+          parentFundedAmount: "120000000",
+        }),
+      (e: unknown) => e instanceof ConflictError,
+    );
+  });
+
   it("allows settlement only when both founder and AI approve", async () => {
     const owner = Keypair.random().publicKey();
     const provider = Keypair.random().publicKey();

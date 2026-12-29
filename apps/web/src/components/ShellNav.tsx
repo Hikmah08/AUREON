@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeftRight, Moon, PanelRight, Search, Star, Sun } from "lucide-react";
 import { usePreference, useTheme } from "@/lib/preferences";
 import { ActivityRail } from "./ActivityRail";
+import { useWallet } from "./WalletProvider";
 import { describePath, NAV_GROUPS, NAV_ITEMS } from "./navigation";
 import { Modal } from "./ui";
 
@@ -271,6 +272,13 @@ export function TopBarTools({
 /** The rail is docked on the dashboard by default and opt-in everywhere else. */
 export function RailSlot({ rail, onClose }: { rail: boolean | null; onClose: () => void }) {
   const pathname = usePathname();
+  const { accountEpoch } = useWallet();
   const open = rail ?? pathname === "/dashboard";
-  return open ? <ActivityRail docked={rail === null} onClose={onClose} /> : null;
+  return open ? (
+    <ActivityRail
+      key={accountEpoch}
+      docked={rail === null}
+      onClose={onClose}
+    />
+  ) : null;
 }

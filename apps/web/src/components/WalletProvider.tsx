@@ -70,6 +70,7 @@ interface WalletContextValue {
   txSubmitting: boolean;
   lastTxResult: SubmittedTransactionResult | null;
   isTrackingTx: boolean;
+  accountEpoch: number;
   walletId: string | null;
   walletName: string | null;
   connectWallet: (walletId: string) => Promise<string | null>;
@@ -124,6 +125,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [txSubmitting, setTxSubmitting] = useState(false);
   const [lastTxResult, setLastTxResult] = useState<SubmittedTransactionResult | null>(null);
   const [isTrackingTx, setIsTrackingTx] = useState(false);
+  const [accountEpoch, setAccountEpoch] = useState(0);
   const [walletId, setWalletId] = useState<string | null>(null);
 
   const addressRef = useRef<string | null>(null);
@@ -163,6 +165,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       () => {
         applyToken(null, null);
         setSessionExpired(true);
+        setTxReview(null);
+        setLastTxResult(null);
+        setIsTrackingTx(false);
+        setAccountEpoch((epoch) => epoch + 1);
       },
       Math.max(0, Math.min(remaining + 100, 2_147_483_000)),
     );
@@ -178,6 +184,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       window.localStorage.removeItem(STORAGE_TOKEN_KEY);
       window.localStorage.removeItem(STORAGE_TOKEN_EXPIRY_KEY);
       setSessionExpired(true);
+      setTxReview(null);
+      setLastTxResult(null);
+      setIsTrackingTx(false);
+      setAccountEpoch((epoch) => epoch + 1);
     });
     return () => setApiUnauthorizedHandler(null);
   }, []);
@@ -237,9 +247,14 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         setIsInstalled(true);
         storeWalletId(result.walletId);
         window.localStorage.setItem(STORAGE_ADDRESS_KEY, result.address);
-        // Switching wallets must never reuse a session issued for another address.
+        // Switching wallets must never reuse a session or cached order data from another account.
         applyToken(null, null);
         setSessionExpired(false);
+        setTxReview(null);
+        setLastTxResult(null);
+        setTxSubmitting(false);
+        setIsTrackingTx(false);
+        setAccountEpoch((epoch) => epoch + 1);
         return result.address;
       } catch (error) {
         setWalletError(formatWalletError(error));
@@ -266,12 +281,21 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setWalletError(null);
     setSessionExpired(false);
     applyToken(null, null);
+    setTxReview(null);
+    setLastTxResult(null);
+    setTxSubmitting(false);
+    setIsTrackingTx(false);
+    setAccountEpoch((epoch) => epoch + 1);
     window.localStorage.removeItem(STORAGE_ADDRESS_KEY);
   }, [applyToken]);
 
   const signOut = useCallback(() => {
     applyToken(null, null);
     setSessionExpired(false);
+    setTxReview(null);
+    setLastTxResult(null);
+    setIsTrackingTx(false);
+    setAccountEpoch((epoch) => epoch + 1);
   }, [applyToken]);
 
   const authenticate = useCallback(async (): Promise<string | null> => {
@@ -378,6 +402,13 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setTxSubmitting(true);
     setWalletError(null);
     try {
+      if (addressRef.current !== txReview.prepared.sourceAccount) {
+        throw new Error("Connect and authenticate the wallet that prepared this transaction.");
+      }
+      const token = await ensureAuth();
+      if (!token || addressRef.current !== txReview.prepared.sourceAccount) {
+        throw new Error("Wallet authentication is required to submit this transaction.");
+      }
       const activeWalletId = walletIdRef.current ?? getStoredWalletId();
       const signedTxXdr = await signWalletTransaction({
         walletId: activeWalletId,
@@ -389,6 +420,52 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       const assetCode = txReview.assetCode ?? txReview.prepared.assetCode;
       const assetTokenAddress =
         txReview.assetTokenAddress ?? txReview.prepared.assetTokenAddress;
+      let assetIntent:
+        | {
+            nonce: string;
+            expiresAt: string;
+            signature?: string;
+            signedChallengeXdr?: string;
+          }
+        | undefined;
+      if (txReview.prepared.operation === "create_parent") {
+        if (!assetCode || !assetTokenAddress) {
+          throw new Error("Parent Order asset selection is missing.");
+        }
+        const challenge = await api.createParentAssetIntent({
+          signedXdr: signedTxXdr,
+          assetCode,
+          assetTokenAddress,
+        });
+        try {
+          const signature = await signWalletMessage({
+            walletId: activeWalletId,
+            message: challenge.message,
+            address: txReview.prepared.sourceAccount,
+            networkPassphrase: txReview.prepared.networkPassphrase,
+          });
+          assetIntent = {
+            nonce: challenge.nonce,
+            expiresAt: challenge.expiresAt,
+            signature,
+          };
+        } catch (signError) {
+          if (!isUnsupportedSignMessageError(signError)) {
+            throw signError;
+          }
+          const signedChallengeXdr = await signWalletTransaction({
+            walletId: activeWalletId,
+            xdr: challenge.challengeXdr,
+            address: txReview.prepared.sourceAccount,
+            networkPassphrase: txReview.prepared.networkPassphrase,
+          });
+          assetIntent = {
+            nonce: challenge.nonce,
+            expiresAt: challenge.expiresAt,
+            signedChallengeXdr,
+          };
+        }
+      }
       const submitted = await api.submitSignedTx({
         signedXdr: signedTxXdr,
         operation: txReview.prepared.operation,
@@ -399,7 +476,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         ...(txReview.amountStroops ? { amountStroops: txReview.amountStroops } : {}),
         ...(assetCode ? { assetCode } : {}),
         ...(assetTokenAddress ? { assetTokenAddress } : {}),
-        ...(txReview.prepared.disputeId ? { disputeId: txReview.prepared.disputeId } : {}),
+        ...(assetIntent ? { assetIntent } : {}),
         ...(txReview.prepared.disputeReason
           ? { disputeReason: txReview.prepared.disputeReason }
           : {}),
@@ -426,7 +503,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     } finally {
       setTxSubmitting(false);
     }
-  }, [txReview, trackTransaction]);
+  }, [txReview, trackTransaction, ensureAuth]);
 
   const clearLastTxResult = useCallback(() => {
     setLastTxResult(null);
@@ -468,6 +545,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         txSubmitting,
         lastTxResult,
         isTrackingTx,
+        accountEpoch,
         walletId,
         walletName,
         connectWallet,

@@ -22,6 +22,11 @@ import {
 import { ASSET_CODES } from "../utils/assets.js";
 import { requireAuth } from "../middleware/auth.js";
 import {
+  createParentAssetIntentChallenge,
+  validateDisputeEvidenceReferences,
+  validateSignedTransaction,
+} from "../services/transactionValidation.js";
+import {
   listTransactionsFromDb,
   recordAuditLog,
   recordTransaction,
@@ -43,6 +48,8 @@ import {
 } from "../db/workflowStore.js";
 import { scheduleDisputeDeadlines } from "../services/deadlines.js";
 import { ForbiddenError, ValidationError } from "../utils/errors.js";
+import { loadAccessibleOrderSet } from "../services/orderAccess.js";
+import { getEvidenceById } from "../services/evidence.js";
 
 const submitTxBodySchema = z.object({
   signedXdr: z.string().min(20).max(20000),
@@ -55,8 +62,13 @@ const submitTxBodySchema = z.object({
   assetCode: z.enum(ASSET_CODES).optional(),
   assetTokenAddress: stellarContractIdSchema.optional(),
   tokenAddress: stellarContractIdSchema.optional(),
+  assetIntent: z.object({
+    nonce: z.string().regex(/^[0-9a-f]{48}$/),
+    expiresAt: z.string().datetime(),
+    signature: z.string().min(1).optional(),
+    signedChallengeXdr: z.string().min(20).max(20000).optional(),
+  }).optional(),
   waitForConfirmation: z.boolean().optional(),
-  disputeId: z.string().uuid().optional(),
   disputeReason: z.string().min(1).max(500).optional(),
   disputeEvidenceRefs: z.array(z.string().max(500)).max(20).optional(),
 }).superRefine((body, ctx) => {
@@ -81,20 +93,49 @@ const submitTxBodySchema = z.object({
 export async function transactionRoutes(app: FastifyInstance) {
   const config = getConfig();
 
+  app.post("/transactions/asset-intent", {
+    preHandler: [requireAuth],
+    schema: { tags: ["Transactions"], summary: "Create a wallet-signable Parent Order asset intent" },
+  }, async (request, reply) => {
+    const body = parseOrThrow(
+      z.object({
+        signedXdr: z.string().min(20).max(20000),
+        assetCode: z.enum(ASSET_CODES),
+        assetTokenAddress: stellarContractIdSchema,
+      }),
+      request.body,
+    );
+    const challenge = await createParentAssetIntentChallenge({
+      ...body,
+      actorAddress: request.authUser!.sub,
+    });
+    return sendSuccess(reply, challenge, { statusCode: 201 });
+  });
+
   /**
    * Lists indexed transactions from PostgreSQL when configured, otherwise fetches
    * real on-chain transaction history from Stellar Horizon for known contract participants.
    */
   app.get("/transactions", {
-    schema: { tags: ["Transactions"], summary: "List submitted and on-chain Stellar transactions" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Transactions"], summary: "List transactions for the authenticated account" },
   }, async (request, reply) => {
     const query = parseOrThrow(paginationQuerySchema, request.query);
+    const authenticatedAddress = request.authUser!.sub;
+    const accessible = await loadAccessibleOrderSet(authenticatedAddress);
+    const ownedParentIds = accessible.ownedParents.map((parent) => parent.id);
+    const accessibleChildIds = Array.from(accessible.accessibleChildIds);
 
     if (isDatabaseConfigured()) {
       // Database errors must propagate; only an empty index falls back to Horizon.
       const res = await listTransactionsFromDb(
         query.limit,
         (query.page - 1) * query.limit,
+        {
+          accountAddress: authenticatedAddress,
+          parentOnchainIds: ownedParentIds,
+          childOnchainIds: accessibleChildIds,
+        },
       );
       if (res.total > 0) {
         return sendSuccess(
@@ -109,33 +150,13 @@ export async function transactionRoutes(app: FastifyInstance) {
       }
     }
 
-    // Collect real owner/provider addresses from live Soroban orders and read real Horizon txs
-    const [parents, children] = await Promise.all([listParents(), listChildren()]);
-    const uniqueAccounts = new Set<string>();
-    for (const p of parents) {
-      if (p.owner.startsWith("G")) uniqueAccounts.add(p.owner);
+    // Horizon fallback is limited to the authenticated wallet itself.
+    let allItems: Awaited<ReturnType<typeof getAccountTransactionsFromHorizon>> = [];
+    try {
+      allItems = await getAccountTransactionsFromHorizon(authenticatedAddress, 15);
+    } catch {
+      allItems = [];
     }
-    for (const c of children) {
-      if (c.provider.startsWith("G")) uniqueAccounts.add(c.provider);
-    }
-
-    const txMap = new Map<string, Awaited<ReturnType<typeof getAccountTransactionsFromHorizon>>[number]>();
-    const settled = await Promise.allSettled(
-      Array.from(uniqueAccounts)
-        .slice(0, 5)
-        .map((addr) => getAccountTransactionsFromHorizon(addr, 15)),
-    );
-    for (const res of settled) {
-      if (res.status === "fulfilled") {
-        for (const tx of res.value) {
-          txMap.set(tx.hash, tx);
-        }
-      }
-    }
-
-    const allItems = Array.from(txMap.values()).sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-    );
     const start = (query.page - 1) * query.limit;
     const paged = allItems.slice(start, start + query.limit);
 
@@ -151,6 +172,7 @@ export async function transactionRoutes(app: FastifyInstance) {
   });
 
   app.post("/transactions/submit", {
+    preHandler: [requireAuth],
     schema: { tags: ["Transactions"], summary: "Submit a wallet-signed Soroban transaction XDR" },
   }, async (request, reply) => {
     const body = parseOrThrow(submitTxBodySchema, request.body);
@@ -161,25 +183,29 @@ export async function transactionRoutes(app: FastifyInstance) {
     ) {
       throw new ValidationError("Conflicting asset token contract addresses supplied.");
     }
-    const requestedTokenAddress = body.assetTokenAddress ?? body.tokenAddress;
-    const selectedAsset =
-      body.operation === "create_parent" ||
-      body.assetCode !== undefined ||
-      requestedTokenAddress !== undefined
-        ? resolveSelectedAsset(
-            {
-              assetCode: body.assetCode,
-              tokenAddress: requestedTokenAddress,
-            },
-            config,
-          )
-        : null;
+
+    const actorAddress = request.authUser!.sub;
+    const canonical = await validateSignedTransaction({
+      signedXdr: body.signedXdr,
+      actorAddress,
+      metadata: body,
+    });
+    if (canonical.operation === "raise_dispute" && canonical.childId !== null) {
+      await validateDisputeEvidenceReferences({
+        evidenceIds: body.disputeEvidenceRefs ?? [],
+        childId: canonical.childId,
+        actorAddress,
+        loadEvidence: getEvidenceById,
+      });
+    }
+    const serverDisputeId =
+      canonical.operation === "raise_dispute" ? crypto.randomUUID() : null;
 
     const result = await submitSignedTransaction(body.signedXdr, {
       waitForConfirmation: body.waitForConfirmation ?? true,
-      ...(body.operation ? { expectedOperation: body.operation } : {}),
-      ...(body.childId !== undefined ? { expectedChildId: body.childId } : {}),
-      ...(body.senderAddress ? { expectedSenderAddress: body.senderAddress } : {}),
+      expectedOperation: canonical.operation,
+      ...(canonical.childId !== null ? { expectedChildId: canonical.childId } : {}),
+      expectedSenderAddress: canonical.senderAddress,
     });
 
     const dbStatus =
@@ -195,42 +221,44 @@ export async function transactionRoutes(app: FastifyInstance) {
       txHash: result.hash,
       network: config.STELLAR_NETWORK,
       contractId: config.STELLAR_CONTRACT_ID,
-      operation: body.operation ?? "contract_invocation",
-      parentOnchainId: body.parentId ?? null,
-      childOnchainId: body.childId ?? null,
-      senderAddress: body.senderAddress ?? null,
-      recipientAddress: body.recipientAddress ?? null,
-      amountStroops: body.amountStroops ?? null,
+      operation: canonical.operation,
+      parentOnchainId: canonical.parentId,
+      childOnchainId: canonical.childId,
+      senderAddress: canonical.senderAddress,
+      recipientAddress: canonical.recipientAddress,
+      amountStroops: canonical.amountStroops,
       status: dbStatus,
       ledger: result.ledger ?? null,
       explorerUrl: result.explorerUrl,
       signedXdrHash: crypto.createHash("sha256").update(body.signedXdr).digest("hex"),
       operationPayload: {
-        operation: body.operation ?? "contract_invocation",
-        parentId: body.parentId ?? null,
-        childId: body.childId ?? null,
-        senderAddress: body.senderAddress ?? null,
-        recipientAddress: body.recipientAddress ?? null,
-        amountStroops: body.amountStroops ?? null,
-        assetCode: selectedAsset?.assetCode ?? null,
-        assetTokenAddress: selectedAsset?.assetTokenAddress ?? null,
-        disputeId: body.disputeId ?? null,
-        disputeReason: body.disputeReason ?? null,
-        disputeEvidenceRefs: body.disputeEvidenceRefs ?? [],
+        operation: canonical.operation,
+        parentId: canonical.parentId,
+        childId: canonical.childId,
+        senderAddress: canonical.senderAddress,
+        recipientAddress: canonical.recipientAddress,
+        amountStroops: canonical.amountStroops,
+        assetCode: canonical.assetCode,
+        assetTokenAddress: canonical.assetTokenAddress,
+        evidenceHash: canonical.evidenceHash,
+        rejectionReason: canonical.rejectionReason,
+        disputeId: serverDisputeId,
+        disputeReason: canonical.disputeReason,
+        disputeEvidenceRefs:
+          canonical.operation === "raise_dispute"
+            ? (body.disputeEvidenceRefs ?? [])
+            : [],
+        resolution: canonical.resolution,
       },
     });
 
-    if (
-      result.status === "SUCCESS" &&
-      body.operation === "create_parent" &&
-      selectedAsset
-    ) {
+    if (result.status === "SUCCESS" && canonical.operation === "create_parent") {
       const createdParentId = parseCreatedParentId(result.returnValue);
       if (createdParentId) {
         await saveParentAssetMetadata({
           parentOnchainId: createdParentId,
-          assetCode: selectedAsset.assetCode,
-          assetTokenAddress: selectedAsset.assetTokenAddress,
+          assetCode: canonical.assetCode,
+          assetTokenAddress: canonical.assetTokenAddress,
         });
       } else {
         request.log.warn(
@@ -241,8 +269,8 @@ export async function transactionRoutes(app: FastifyInstance) {
     }
 
     await recordAuditLog({
-      actorAddress: body.senderAddress ?? request.authUser?.sub ?? null,
-      action: `submit_tx:${body.operation ?? "unknown"}`,
+      actorAddress: canonical.senderAddress,
+      action: `submit_tx:${canonical.operation}`,
       resourceType: "transaction",
       resourceId: result.hash,
       requestId: request.id,
@@ -252,18 +280,19 @@ export async function transactionRoutes(app: FastifyInstance) {
 
     if (
       result.status === "SUCCESS" &&
-      body.operation === "raise_dispute" &&
-      body.childId
+      canonical.operation === "raise_dispute" &&
+      canonical.childId !== null &&
+      canonical.disputeReason !== null &&
+      serverDisputeId
     ) {
-      const disputeId = body.disputeId ?? crypto.randomUUID();
-      const agreement = await getAgreementRecordByChildId(body.childId);
+      const agreement = await getAgreementRecordByChildId(canonical.childId);
       await saveEnhancedDispute({
-        id: disputeId,
-        childOnchainId: body.childId,
+        id: serverDisputeId,
+        childOnchainId: canonical.childId,
         agreementId: agreement?.id ?? null,
         agreementVersion: agreement?.activeVersion ?? agreement?.currentVersion ?? null,
-        raisedBy: body.senderAddress!,
-        reason: body.disputeReason ?? "Provider raised a dispute after signed transaction confirmation.",
+        raisedBy: canonical.senderAddress,
+        reason: canonical.disputeReason,
         triggerSource: "provider_challenge",
         founderReviewId: null,
         aiReportId: null,
@@ -275,7 +304,10 @@ export async function transactionRoutes(app: FastifyInstance) {
         createdAt: new Date().toISOString(),
         resolvedAt: null,
       });
-      await scheduleDisputeDeadlines({ childOnchainId: body.childId, disputeId });
+      await scheduleDisputeDeadlines({
+        childOnchainId: canonical.childId,
+        disputeId: serverDisputeId,
+      });
     }
 
     return sendSuccess(reply, result);
@@ -446,6 +478,7 @@ export async function transactionRoutes(app: FastifyInstance) {
   });
 
   app.get("/transactions/:txHash", {
+    preHandler: [requireAuth],
     schema: { tags: ["Transactions"], summary: "Get transaction confirmation status and explorer link" },
   }, async (request, reply) => {
     const { txHash } = parseOrThrow(z.object({ txHash: txHashSchema }), request.params);
@@ -470,12 +503,18 @@ export async function transactionRoutes(app: FastifyInstance) {
   });
 
   app.get("/transactions/account/:address", {
-    schema: { tags: ["Transactions"], summary: "Get Horizon transaction history for a Stellar account" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Transactions"], summary: "Get Horizon transaction history for the authenticated Stellar account" },
   }, async (request, reply) => {
     const { address } = parseOrThrow(
       z.object({ address: stellarPublicKeySchema }),
       request.params,
     );
+    if (address !== request.authUser!.sub) {
+      throw new ForbiddenError(
+        "Authenticated wallet may only inspect its own transaction history.",
+      );
+    }
     const query = parseOrThrow(
       z.object({ limit: z.coerce.number().int().min(1).max(100).default(20) }),
       request.query,

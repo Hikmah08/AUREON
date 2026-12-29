@@ -27,6 +27,13 @@ import {
   upsertParentIndex,
 } from "../db/repositories.js";
 import { assertSettlementEligibility } from "../services/verification.js";
+import {
+  assertChildParticipant,
+  assertParentOwner,
+  getAccessibleChildWithParent,
+  getAccessibleParent,
+  loadAccessibleOrderSet,
+} from "../services/orderAccess.js";
 import { requireAuth } from "../middleware/auth.js";
 import { ASSET_CODES } from "../utils/assets.js";
 import { ForbiddenError, ValidationError } from "../utils/errors.js";
@@ -107,25 +114,48 @@ function requireWallet(request: FastifyRequest, walletAddress: string, role: str
 export async function orderRoutes(app: FastifyInstance) {
   const config = getConfig();
 
-  // Aggregated live on-chain overview
-  app.get("/overview", {
-    schema: { tags: ["Overview"], summary: "Live aggregated dashboard metrics from Stellar Soroban" },
+  // Public protocol aggregate metrics without any account or order identities.
+  app.get("/stats", {
+    schema: { tags: ["Overview"], summary: "Public aggregate protocol metrics without account data" },
   }, async (_request, reply) => {
     const overview = await getOverview();
+    return sendSuccess(reply, {
+      ...overview,
+      disputesRequiringAttention: [],
+      recentParents: [],
+      recentChildren: [],
+    });
+  });
+
+  // Aggregated live on-chain overview scoped to the authenticated owner
+  app.get("/overview", {
+    preHandler: [requireAuth],
+    schema: { tags: ["Overview"], summary: "Live dashboard metrics for the authenticated account" },
+  }, async (request, reply) => {
+    const overview = await getOverview(request.authUser!.sub);
     return sendSuccess(reply, overview);
   });
 
-  // List all on-chain parent orders with filter + pagination
+  // List parent orders owned by the authenticated account
   app.get("/parents", {
-    schema: { tags: ["Parent Orders"], summary: "List all parent orders from on-chain state" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Parent Orders"], summary: "List parent orders owned by the authenticated wallet" },
   }, async (request, reply) => {
     const querySchema = paginationQuerySchema.extend({
       status: z.enum(["Active", "Closed"]).optional(),
       owner: stellarPublicKeySchema.optional(),
     });
     const query = parseOrThrow(querySchema, request.query);
+    const authenticatedAddress = request.authUser!.sub;
+    if (query.owner && query.owner !== authenticatedAddress) {
+      throw new ForbiddenError(
+        "Authenticated wallet may only list its own parent orders.",
+      );
+    }
 
-    let items = await listParents();
+    let items = (await listParents()).filter(
+      (parent) => parent.owner === authenticatedAddress,
+    );
     for (const parent of items) {
       // Soroban is authoritative; index mirroring must never crash the process or
       // hide live on-chain data when PostgreSQL is briefly unavailable.
@@ -138,9 +168,6 @@ export async function orderRoutes(app: FastifyInstance) {
 
     if (query.status) {
       items = items.filter((p) => p.status === query.status);
-    }
-    if (query.owner) {
-      items = items.filter((p) => p.owner === query.owner);
     }
 
     const total = items.length;
@@ -197,7 +224,8 @@ export async function orderRoutes(app: FastifyInstance) {
 
   // Get single parent order (with optional children expansion)
   app.get("/parents/:parentId", {
-    schema: { tags: ["Parent Orders"], summary: "Get parent order by ID from Stellar Soroban" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Parent Orders"], summary: "Get an owned parent order by ID from Stellar Soroban" },
   }, async (request, reply) => {
     const { parentId } = parseOrThrow(
       z.object({ parentId: positiveIntIdSchema }),
@@ -212,9 +240,11 @@ export async function orderRoutes(app: FastifyInstance) {
       }),
       request.query,
     );
+    await getAccessibleParent(parentId, request.authUser!.sub);
 
     if (includeChildren) {
       const bundle = await getParentWithChildren(parentId);
+      assertParentOwner(bundle.parent, request.authUser!.sub);
       await upsertParentIndex(
         bundle.parent,
         config.STELLAR_CONTRACT_ID,
@@ -241,13 +271,15 @@ export async function orderRoutes(app: FastifyInstance) {
 
   // Parent activity history
   app.get("/parents/:parentId/activity", {
-    schema: { tags: ["Parent Orders"], summary: "Get activity and audit history for a parent order" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Parent Orders"], summary: "Get activity and audit history for an owned parent order" },
   }, async (request, reply) => {
     const { parentId } = parseOrThrow(
       z.object({ parentId: positiveIntIdSchema }),
       request.params,
     );
     const { parent, children } = await getParentWithChildren(parentId);
+    assertParentOwner(parent, request.authUser!.sub);
     const auditEntries = await listAuditLogsByResource("parent_order", String(parentId));
 
     // Synthesize authoritative on-chain milestone summary from verified contract state
@@ -312,6 +344,8 @@ export async function orderRoutes(app: FastifyInstance) {
     const { parentId } = parseOrThrow(z.object({ parentId: positiveIntIdSchema }), request.params);
     const body = parseOrThrow(fundParentBodySchema, request.body);
     requireWallet(request, body.sourceAccount, "parent owner");
+    const parent = await getParent(parentId);
+    requireWallet(request, parent.owner, "parent owner");
 
     const amountStroops =
       body.amountStroops || body.amountUsdc
@@ -336,8 +370,8 @@ export async function orderRoutes(app: FastifyInstance) {
   }, async (request, reply) => {
     const { parentId } = parseOrThrow(z.object({ parentId: positiveIntIdSchema }), request.params);
     const body = parseOrThrow(sourceAccountBodySchema, request.body);
-    const parent = await getParent(parentId);
     requireWallet(request, body.sourceAccount, "parent owner");
+    const parent = await getParent(parentId);
     requireWallet(request, parent.owner, "parent owner");
     const tx = await buildRefundParentTx({ parentId, sourceAccount: body.sourceAccount });
     return sendSuccess(reply, tx);
@@ -350,16 +384,17 @@ export async function orderRoutes(app: FastifyInstance) {
   }, async (request, reply) => {
     const { parentId } = parseOrThrow(z.object({ parentId: positiveIntIdSchema }), request.params);
     const body = parseOrThrow(sourceAccountBodySchema, request.body);
-    const parent = await getParent(parentId);
     requireWallet(request, body.sourceAccount, "parent owner");
+    const parent = await getParent(parentId);
     requireWallet(request, parent.owner, "parent owner");
     const tx = await buildCloseParentTx({ parentId, sourceAccount: body.sourceAccount });
     return sendSuccess(reply, tx);
   });
 
-  // List all on-chain child orders
+  // List child orders associated with the authenticated account
   app.get("/children", {
-    schema: { tags: ["Child Orders"], summary: "List all child orders from on-chain state" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Child Orders"], summary: "List child orders accessible to the authenticated wallet" },
   }, async (request, reply) => {
     const querySchema = paginationQuerySchema.extend({
       parentId: positiveIntIdSchema.optional(),
@@ -370,7 +405,7 @@ export async function orderRoutes(app: FastifyInstance) {
     });
     const query = parseOrThrow(querySchema, request.query);
 
-    let items = await listChildren();
+    let items = (await loadAccessibleOrderSet(request.authUser!.sub)).accessibleChildren;
     for (const child of items) {
       await upsertChildIndex(child).catch((error) => {
         request.log.warn({ err: error, childId: child.id }, "Child index sync failed");
@@ -402,8 +437,8 @@ export async function orderRoutes(app: FastifyInstance) {
         error: { code: "VALIDATION_ERROR", message: "parentId is required." },
       });
     }
-    const parent = await getParent(body.parentId);
     requireWallet(request, body.sourceAccount, "parent owner");
+    const parent = await getParent(body.parentId);
     requireWallet(request, parent.owner, "parent owner");
     const budgetStroops = resolveStroops(body.budgetUsdc, body.budgetStroops);
     const tx = await buildCreateChildTx({
@@ -417,10 +452,11 @@ export async function orderRoutes(app: FastifyInstance) {
 
   // Get single child order
   app.get("/children/:childId", {
-    schema: { tags: ["Child Orders"], summary: "Get child order by ID from Stellar Soroban" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Child Orders"], summary: "Get an accessible child order by ID from Stellar Soroban" },
   }, async (request, reply) => {
     const { childId } = parseOrThrow(z.object({ childId: positiveIntIdSchema }), request.params);
-    const child = await getChild(childId);
+    const { child } = await getAccessibleChildWithParent(childId, request.authUser!.sub);
     await upsertChildIndex(child).catch((error) => {
       request.log.warn({ err: error, childId }, "Child index sync failed");
     });
@@ -434,9 +470,10 @@ export async function orderRoutes(app: FastifyInstance) {
   }, async (request, reply) => {
     const { childId } = parseOrThrow(z.object({ childId: positiveIntIdSchema }), request.params);
     const body = parseOrThrow(submitWorkBodySchema, request.body);
-    const child = await getChild(childId);
     requireWallet(request, body.sourceAccount, "child provider");
+    const child = await getChild(childId);
     requireWallet(request, child.provider, "child provider");
+    requireWallet(request, request.authUser!.sub, "child provider");
     const tx = await buildSubmitWorkTx({
       childId,
       sourceAccount: body.sourceAccount,
@@ -452,10 +489,11 @@ export async function orderRoutes(app: FastifyInstance) {
   }, async (request, reply) => {
     const { childId } = parseOrThrow(z.object({ childId: positiveIntIdSchema }), request.params);
     const body = parseOrThrow(sourceAccountBodySchema, request.body);
+    requireWallet(request, body.sourceAccount, "parent approver");
     const child = await getChild(childId);
     const parent = await getParent(child.parent_id);
-    requireWallet(request, body.sourceAccount, "parent approver");
     requireWallet(request, parent.approver, "parent approver");
+    assertChildParticipant(child, parent, request.authUser!.sub);
     const tx = await buildAcceptWorkTx({ childId, sourceAccount: body.sourceAccount });
     return sendSuccess(reply, tx);
   });
@@ -467,10 +505,11 @@ export async function orderRoutes(app: FastifyInstance) {
   }, async (request, reply) => {
     const { childId } = parseOrThrow(z.object({ childId: positiveIntIdSchema }), request.params);
     const body = parseOrThrow(rejectWorkBodySchema, request.body);
+    requireWallet(request, body.sourceAccount, "parent approver");
     const child = await getChild(childId);
     const parent = await getParent(child.parent_id);
-    requireWallet(request, body.sourceAccount, "parent approver");
     requireWallet(request, parent.approver, "parent approver");
+    assertChildParticipant(child, parent, request.authUser!.sub);
     const tx = await buildRejectWorkTx({
       childId,
       sourceAccount: body.sourceAccount,
@@ -486,22 +525,28 @@ export async function orderRoutes(app: FastifyInstance) {
   }, async (request, reply) => {
     const { childId } = parseOrThrow(z.object({ childId: positiveIntIdSchema }), request.params);
     const body = parseOrThrow(sourceAccountBodySchema, request.body);
+    requireWallet(request, body.sourceAccount, "parent owner");
     const child = await getChild(childId);
     const parent = await getParent(child.parent_id);
-    requireWallet(request, body.sourceAccount, "parent owner");
     requireWallet(request, parent.owner, "parent owner");
+    assertChildParticipant(child, parent, request.authUser!.sub);
     const tx = await buildCancelChildTx({ childId, sourceAccount: body.sourceAccount });
     return sendSuccess(reply, tx);
   });
 
   // Settle child (unsigned XDR — permissionless once Accepted AND passes dual verification gate)
   app.post("/children/:childId/settle", {
+    preHandler: [requireAuth],
     schema: { tags: ["Child Orders"], summary: "Build unsigned settle_child transaction XDR (gated by dual verification)" },
   }, async (request, reply) => {
     const { childId } = parseOrThrow(z.object({ childId: positiveIntIdSchema }), request.params);
     const body = parseOrThrow(sourceAccountBodySchema, request.body);
-    const child = await getChild(childId);
-    const parent = await getParent(child.parent_id);
+    requireWallet(request, body.sourceAccount, "settlement source");
+    const { child, parent } = await getAccessibleChildWithParent(
+      childId,
+      request.authUser!.sub,
+    );
+    assertChildParticipant(child, parent, request.authUser!.sub);
 
     await assertSettlementEligibility({
       childOnchainId: childId,

@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Search,
   Send,
+  Upload,
   XCircle,
 } from "lucide-react";
 import {
@@ -34,6 +35,7 @@ import type {
   ParentOrder,
   ProviderTaskApplication,
   TaskApplication,
+  TaskDeliverablesResponse,
   VerificationCategory,
 } from "@/lib/types";
 import { useWallet } from "@/components/WalletProvider";
@@ -252,6 +254,15 @@ export default function ExploreTasksPage() {
   const [selectedTask, setSelectedTask] = useState<OpenTaskDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [taskDeliverables, setTaskDeliverables] =
+    useState<TaskDeliverablesResponse | null>(null);
+  const [deliverablesLoading, setDeliverablesLoading] = useState(false);
+  const [deliverablesError, setDeliverablesError] = useState<string | null>(null);
+  const [deliverableNotice, setDeliverableNotice] = useState<string | null>(null);
+  const [deliverableDescription, setDeliverableDescription] = useState("");
+  const [deliverableLinks, setDeliverableLinks] = useState("");
+  const [deliverableFile, setDeliverableFile] = useState<File | null>(null);
+  const [submittingDeliverable, setSubmittingDeliverable] = useState(false);
   const [applicationMessage, setApplicationMessage] = useState("");
   const [applyError, setApplyError] = useState<string | null>(null);
   const [childOrderInputs, setChildOrderInputs] = useState<Record<string, string>>({});
@@ -279,7 +290,7 @@ export default function ExploreTasksPage() {
       api.listOpenTasks(),
       hasSession ? api.listMyOpenTasks() : Promise.resolve([]),
       hasSession ? api.listMyTaskApplications() : Promise.resolve([]),
-      api.listParents(),
+      hasSession ? api.listParents() : Promise.resolve([]),
     ]);
     return { openTasks, ownTasks, applications, parentList };
   }, []);
@@ -402,6 +413,9 @@ export default function ExploreTasksPage() {
 
   async function openDetails(taskId: string) {
     setSelectedTask(null);
+    setTaskDeliverables(null);
+    setDeliverablesError(null);
+    setDeliverableNotice(null);
     setDetailError(null);
     setApplyError(null);
     setApplicationMessage("");
@@ -409,10 +423,95 @@ export default function ExploreTasksPage() {
     try {
       const detail = await api.getOpenTask(taskId);
       setSelectedTask(detail);
+      if (
+        getApiAuthToken() &&
+        (detail.isOwner || detail.assignedProviderAddress === address)
+      ) {
+        await loadTaskDeliverables(taskId);
+      }
     } catch (err) {
       setDetailError(err instanceof Error ? err.message : "Failed to load task details.");
     } finally {
       setDetailLoading(false);
+    }
+  }
+
+  async function loadTaskDeliverables(taskId: string) {
+    setDeliverablesLoading(true);
+    setDeliverablesError(null);
+    try {
+      setTaskDeliverables(await api.getTaskDeliverables(taskId));
+    } catch (err) {
+      setDeliverablesError(
+        err instanceof Error ? err.message : "Failed to load deliverable history.",
+      );
+    } finally {
+      setDeliverablesLoading(false);
+    }
+  }
+
+  async function handleSubmitDeliverable(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedTask) return;
+    setDeliverablesError(null);
+    setDeliverableNotice(null);
+    if (!address || selectedTask.assignedProviderAddress !== address) {
+      setDeliverablesError("Only the provider assigned to this task may submit deliverables.");
+      return;
+    }
+    if (selectedTask.status !== "assigned" || !selectedTask.assignedChildOnchainId) {
+      setDeliverablesError(
+        "The founder must accept your application and link its Child Order before submission.",
+      );
+      return;
+    }
+    if (
+      !deliverableFile &&
+      !deliverableDescription.trim() &&
+      !deliverableLinks.trim()
+    ) {
+      setDeliverablesError("Add a file, description, or at least one evidence link.");
+      return;
+    }
+
+    setSubmittingDeliverable(true);
+    try {
+      const token = await ensureAuth();
+      if (!token) {
+        throw new Error("Wallet signature authentication is required to submit deliverables.");
+      }
+      const formData = new FormData();
+      formData.append("childId", String(selectedTask.assignedChildOnchainId));
+      if (deliverableDescription.trim()) {
+        formData.append("description", deliverableDescription.trim());
+      }
+      if (deliverableLinks.trim()) {
+        formData.append(
+          "evidenceLinks",
+          JSON.stringify(
+            deliverableLinks
+              .split(/\r?\n/)
+              .map((link) => link.trim())
+              .filter(Boolean),
+          ),
+        );
+      }
+      if (deliverableFile) formData.append("file", deliverableFile);
+
+      const record = await api.submitTaskDeliverable(selectedTask.id, formData, token);
+      setDeliverableFile(null);
+      setDeliverableDescription("");
+      setDeliverableLinks("");
+      setDeliverableNotice(
+        `Deliverable v${record.version} saved. Anchor its SHA-256 hash from Evidence before founder verification.`,
+      );
+      await loadTaskDeliverables(selectedTask.id);
+    } catch (err) {
+      setDeliverablesError(
+        err instanceof Error ? err.message : "Failed to submit deliverable.",
+      );
+    } finally {
+      setSubmittingDeliverable(false);
     }
   }
 
@@ -1071,12 +1170,14 @@ export default function ExploreTasksPage() {
                         </p>
                       )}
                       <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <Link
-                          href={`/orders/${task.parentOnchainId}`}
-                          className="btn btn-secondary btn-sm"
-                        >
-                          Open Parent Order #{task.parentOnchainId}
-                        </Link>
+                        {task.parentOnchainId ? (
+                          <Link
+                            href={`/orders/${task.parentOnchainId}`}
+                            className="btn btn-secondary btn-sm"
+                          >
+                            Open Parent Order #{task.parentOnchainId}
+                          </Link>
+                        ) : null}
                         <Link href="/agreements" className="btn btn-secondary btn-sm">
                           Propose Agreement
                         </Link>
@@ -1177,9 +1278,11 @@ export default function ExploreTasksPage() {
               <span className="rounded-full bg-info-soft px-2 py-0.5 text-[11px] font-medium text-info">
                 {CATEGORY_LABELS[selectedTask.verificationCategory]}
               </span>
-              <span className="text-xs text-ink-3">
-                Parent Order #{selectedTask.parentOnchainId}
-              </span>
+              {selectedTask.parentOnchainId ? (
+                <span className="text-xs text-ink-3">
+                  Parent Order #{selectedTask.parentOnchainId}
+                </span>
+              ) : null}
             </div>
 
             {selectedTask.status === "assigned" && selectedTask.assignedProviderAddress && (
@@ -1277,6 +1380,184 @@ export default function ExploreTasksPage() {
                 ))}
               </ul>
             </section>
+
+            {(selectedTask.isOwner ||
+              selectedTask.assignedProviderAddress === address) && (
+              <section className="space-y-4 rounded-xl border border-line p-4">
+                <div>
+                  <h3 className="text-xs font-semibold tracking-wider text-ink-3">
+                    DELIVERABLE SUBMISSIONS & REVIEW
+                  </h3>
+                  {selectedTask.assignedChildOnchainId ? (
+                    <p className="mt-1 text-xs text-ink-3">
+                      Linked Child Order #{selectedTask.assignedChildOnchainId}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-xs text-ink-3">
+                      The founder must link the accepted task to its on-chain Child Order first.
+                    </p>
+                  )}
+                </div>
+
+                {deliverablesLoading ? (
+                  <LoadingSkeleton rows={2} />
+                ) : deliverablesError ? (
+                  <ErrorBanner message={deliverablesError} />
+                ) : null}
+                {deliverableNotice && (
+                  <Notice tone="success" title="Deliverable saved">
+                    {deliverableNotice}{" "}
+                    <Link href="/evidence" className="font-medium underline">
+                      Open Evidence
+                    </Link>
+                  </Notice>
+                )}
+
+                {taskDeliverables?.submissions.length ? (
+                  <ul className="space-y-2">
+                    {taskDeliverables.submissions.map((submission) => (
+                      <li key={submission.id} className="inset rounded-lg p-3 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-medium text-ink">
+                            v{submission.version} · {submission.title}
+                          </span>
+                          <StatusBadge status={submission.review_status} />
+                        </div>
+                        <p className="mt-1 text-ink-3">
+                          {submission.original_filename} ·{" "}
+                          {formatDateTime(submission.created_at)}
+                        </p>
+                        {submission.description && (
+                          <p className="mt-2 whitespace-pre-wrap text-ink-2">
+                            {submission.description}
+                          </p>
+                        )}
+                        {submission.evidence_links?.map((link) => (
+                          <a
+                            key={link}
+                            href={link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-1 block break-all text-info underline"
+                          >
+                            {link}
+                          </a>
+                        ))}
+                        <p className="mt-2 break-all font-mono text-[10px] text-ink-3">
+                          SHA-256 {submission.sha256_hash}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  !deliverablesLoading && (
+                    <p className="text-xs text-ink-3">No deliverables submitted yet.</p>
+                  )
+                )}
+
+                {taskDeliverables?.founderReviews.map((review) => (
+                  <div
+                    key={review.id}
+                    className="rounded-lg border border-line bg-panel p-3 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-ink">
+                        Founder feedback · submission v{review.submissionVersion}
+                      </span>
+                      <StatusBadge status={review.verdict} />
+                    </div>
+                    <p className="mt-2 whitespace-pre-wrap text-ink-2">{review.reason}</p>
+                  </div>
+                ))}
+                {taskDeliverables?.latestDecision && (
+                  <Notice tone="info" title="Verification decision">
+                    {taskDeliverables.latestDecision.overallStatus}:{" "}
+                    {taskDeliverables.latestDecision.rationale}
+                  </Notice>
+                )}
+
+                {!selectedTask.isOwner &&
+                  selectedTask.assignedProviderAddress === address && (
+                    <form onSubmit={handleSubmitDeliverable} className="space-y-3">
+                      <label className="label" htmlFor="task-deliverable-file">
+                        Deliverable file (optional)
+                      </label>
+                      <input
+                        id="task-deliverable-file"
+                        type="file"
+                        accept=".pdf,.json,.txt,.csv,.md,.png,.jpg,.jpeg,.webp,.zip"
+                        onChange={(event) =>
+                          setDeliverableFile(event.target.files?.[0] ?? null)
+                        }
+                        className="input"
+                        disabled={
+                          submittingDeliverable ||
+                          selectedTask.status !== "assigned" ||
+                          !selectedTask.assignedChildOnchainId
+                        }
+                      />
+                      <div>
+                        <label className="label" htmlFor="task-deliverable-description">
+                          Description
+                        </label>
+                        <textarea
+                          id="task-deliverable-description"
+                          value={deliverableDescription}
+                          onChange={(event) =>
+                            setDeliverableDescription(event.target.value)
+                          }
+                          rows={3}
+                          maxLength={2000}
+                          className="input"
+                          placeholder="Summarize the work and relevant acceptance criteria."
+                          disabled={
+                            submittingDeliverable ||
+                            selectedTask.status !== "assigned" ||
+                            !selectedTask.assignedChildOnchainId
+                          }
+                        />
+                      </div>
+                      <div>
+                        <label className="label" htmlFor="task-deliverable-links">
+                          Evidence links (one per line)
+                        </label>
+                        <textarea
+                          id="task-deliverable-links"
+                          value={deliverableLinks}
+                          onChange={(event) => setDeliverableLinks(event.target.value)}
+                          rows={2}
+                          className="input"
+                          placeholder="https://..."
+                          disabled={
+                            submittingDeliverable ||
+                            selectedTask.status !== "assigned" ||
+                            !selectedTask.assignedChildOnchainId
+                          }
+                        />
+                      </div>
+                      {deliverablesError && (
+                        <div role="alert" className="rounded-lg bg-bad-soft p-3 text-xs text-bad">
+                          {deliverablesError}
+                        </div>
+                      )}
+                      <div className="flex justify-end">
+                        <Button
+                          type="submit"
+                          variant="primary"
+                          loading={submittingDeliverable}
+                          disabled={
+                            selectedTask.status !== "assigned" ||
+                            !selectedTask.assignedChildOnchainId
+                          }
+                          icon={<Upload className="h-3.5 w-3.5" />}
+                        >
+                          Submit Deliverables
+                        </Button>
+                      </div>
+                    </form>
+                  )}
+              </section>
+            )}
 
             {selectedTask.isOwner && (
               <section className="space-y-3">

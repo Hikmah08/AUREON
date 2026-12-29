@@ -42,7 +42,7 @@ const STAGES = [
 const MAX_CLIENT_BYTES = 10 * 1024 * 1024;
 
 export default function EvidencePage() {
-  const { address, connect, ensureAuth, openTxReview } = useWallet();
+  const { address, authToken, connect, ensureAuth, openTxReview } = useWallet();
   const [children, setChildren] = useState<ChildOrder[]>([]);
   const [records, setRecords] = useState<EvidenceRecord[]>([]);
   const [allowedMimeTypes, setAllowedMimeTypes] = useState<string[]>([]);
@@ -89,6 +89,7 @@ export default function EvidencePage() {
         setChildren(Array.isArray(childList) ? childList : []);
         setRecords(Array.isArray(evList.records) ? evList.records : []);
         setAllowedMimeTypes(Array.isArray(evList.allowedMimeTypes) ? evList.allowedMimeTypes : []);
+        setError(null);
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : "Failed to load evidence.");
@@ -99,7 +100,7 @@ export default function EvidencePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [authToken]);
 
   const selectedChild = useMemo(
     () => children.find((c) => String(c.id) === childId) ?? null,
@@ -624,6 +625,9 @@ export default function EvidencePage() {
                     <span className="text-xs text-info">
                       Child #{rec.child_onchain_id}
                     </span>
+                    {rec.task_title && (
+                      <span className="chip">Task: {rec.task_title}</span>
+                    )}
                     <StatusBadge status={rec.review_status} />
                   </div>
                   <p className="mono-hash text-ink-3">SHA-256: {rec.sha256_hash}</p>

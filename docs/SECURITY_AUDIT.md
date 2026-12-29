@@ -115,3 +115,39 @@
 - **Secrets & logs:** Fastify redacts `authorization`, `x-api-key`, `x-goog-api-key`, `signature`, `signedXdr`, and `apiKey`. Zero private keys held in backend or database. **Pass.**
 - **AI prompt isolation:** `buildStrategyUserPrompt()` structurally omits founder verdicts and secrets (verified by automated test). **Pass.**
 - **Transaction XDR relay:** `/api/transactions/submit` rejects any transaction invoking a contract other than `STELLAR_CONTRACT_ID`. **Pass.**
+
+---
+
+## Final Implementation Pass — Remaining Trust Boundaries
+
+- **Parent Order asset intent:** The API now requires an expiring wallet signature bound to the signed `create_parent` transaction hash, network, contract, asset code, and configured token address. Wallets without message signing use a signed, non-Soroban challenge transaction. This protects API-relayed creation; it does not add asset metadata to the deployed v1 contract.
+- **Transaction submission:** The relay derives operation data from signed XDR and validates the authenticated signer, order participants, selected asset, and settlement eligibility before submission. This remains an API control and is not a substitute for contract enforcement.
+- **Deliverables:** Marketplace submissions are linked to task, child order, evidence history, and founder feedback. Upload and retrieval authorization remain backend-enforced.
+- **Database access:** Migrations 005 and 006 enable RLS and revoke Data API role access on their marketplace and asset tables. Migration 007 adds fields to `evidence_metadata` but does not itself enable RLS there. Migration 008 is an unapplied-by-this-pass lockdown for public tables; its actual deployment status was not checked or changed. Do not expose Data API access until the lockdown and grants are independently verified.
+- **Unresolved critical risk:** Deployed contract v1 still permits a direct `settle_child` invocation after on-chain acceptance without founder-plus-AI approval. It blocks settlement while a child is disputed, but the API gate can be bypassed by direct Soroban invocation. The v2 crypto prototype is not integrated with settlement, and no attestor quorum/key bootstrap has been approved. Do not represent dual verification as trustlessly enforced on-chain or deploy a settlement change without the approved trust policy, a new contract ID, and an independent contract review.
+
+**Final verdict: NOT READY for deployment or final verification.** Resolve the on-chain attestation policy and verify database lockdown before reconsidering deployment.
+
+---
+
+## Stellar Hacks Full Orbit Submission Readiness Pass
+
+**Date:** 2026-12-29
+
+### Deployment and configuration status
+- Preserved deployed V1 contract: `CDKCNHEUSOG7FRRNDDS2KFS7XII3CN4ESPGVUE4E2DX46NUKQMTTYKEH`.
+- Testnet USDC SAC: `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`.
+- Testnet native XLM SAC: `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`.
+- The current XLM/USDC support is API and database metadata support on top of the preserved V1 contract. It is not a new or upgraded contract deployment.
+- No migration was applied by this pass. Migration 008 remains unapplied and migration state could not be independently verified while PostgreSQL was unavailable.
+
+### Confirmed controls
+- XDR submission uses the signed transaction as the source of truth for operation arguments and signer identity.
+- Parent creation requires an expiring wallet-signed asset intent bound to transaction hash, network, contract ID and configured asset contract.
+- Settlement preparation fails closed when no active agreement, no eligible decision, unresolved dispute, or mismatched participants exist.
+- Evidence uploads require the authenticated assigned provider and evidence records are versioned.
+- Marketplace listings remain public while account-scoped order and transaction routes require authentication.
+- Migrations 001-007 remain additive and migration 008 is a separate unapplied hardening migration.
+
+### Submission blocker
+The deployment does not yet have a contract-level founder-plus-AI settlement gate. The API gate is coordination-layer protection only. A direct caller that controls the approver or uses `settle_child` after `accept_work` can bypass the backend dual-verification result on the preserved V1 contract. This is a disclosed architectural limitation, not an implementation defect that can be safely fixed without a new contract deployment.

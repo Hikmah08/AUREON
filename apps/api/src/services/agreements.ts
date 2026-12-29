@@ -17,7 +17,10 @@ import {
 } from "../utils/errors.js";
 import { parseAmountToStroops } from "../utils/money.js";
 import { getConfig } from "../config/env.js";
-import { resolveAgreementPaymentAsset } from "../blockchain/assets.js";
+import {
+  resolveAgreementPaymentAsset,
+  type SelectedAsset,
+} from "../blockchain/assets.js";
 import type {
   AcceptanceCriterion,
   AgreementConfirmation,
@@ -82,6 +85,9 @@ export interface CreateAgreementInput {
   budgetUsdc?: string | undefined;
   budgetStroops?: string | undefined;
   paymentAsset?: string | undefined;
+  assetCode?: string | undefined;
+  /** Authoritative on-chain Parent Order asset, used by the API route. */
+  parentAsset?: SelectedAsset | undefined;
   startDate?: string | undefined;
   submissionDeadline: string;
   reviewPeriodHours?: number | undefined;
@@ -90,6 +96,23 @@ export interface CreateAgreementInput {
   verificationCategory?: VerificationCategory | undefined;
   verificationConfig?: Partial<VerificationConfig> | undefined;
   disputePolicy?: Partial<DisputePolicy> | undefined;
+}
+
+export function assertAgreementParentIdentity(
+  parent: { owner: string; approver: string },
+  identities: { ownerAddress: string; approverAddress?: string | null | undefined },
+): { ownerAddress: string; approverAddress: string } {
+  const approverAddress =
+    identities.approverAddress?.trim() || parent.approver;
+  if (
+    parent.owner !== identities.ownerAddress ||
+    parent.approver !== approverAddress
+  ) {
+    throw new ForbiddenError(
+      "Agreement owner and approver must match the on-chain parent owner and approver.",
+    );
+  }
+  return { ownerAddress: parent.owner, approverAddress: parent.approver };
 }
 
 export async function createAgreement(
@@ -153,6 +176,10 @@ export async function createAgreement(
     input.parentOnchainId,
     input.paymentAsset,
     config,
+    {
+      parentAsset: input.parentAsset,
+      explicitAssetCode: input.assetCode,
+    },
   );
   const reviewPeriodHours = input.reviewPeriodHours ?? config.DEFAULT_REVIEW_PERIOD_HOURS;
   const revisionAllowance = input.revisionAllowance ?? 2;

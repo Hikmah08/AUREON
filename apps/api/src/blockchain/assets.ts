@@ -156,11 +156,32 @@ export async function resolveAgreementPaymentAsset(
   parentOnchainId: number,
   explicitPaymentAsset?: string | null | undefined,
   config: AppConfig = getConfig(),
+  options?: {
+    parentAsset?: SelectedAsset | null | undefined;
+    explicitAssetCode?: string | null | undefined;
+  },
 ): Promise<string> {
-  const metadata = await getParentAssetMetadata(parentOnchainId);
-  const parentAsset = resolveEffectiveParentAsset(null, metadata, config);
-  const rawToken = explicitPaymentAsset?.trim() ?? "";
+  const parentAsset =
+    options?.parentAsset ??
+    resolveEffectiveParentAsset(
+      null,
+      await getParentAssetMetadata(parentOnchainId),
+      config,
+    );
 
+  const rawAssetCode = options?.explicitAssetCode?.trim() ?? "";
+  if (rawAssetCode) {
+    if (!isAssetCode(rawAssetCode)) {
+      throw new ValidationError("Unsupported asset. Choose USDC or XLM.");
+    }
+    if (rawAssetCode !== parentAsset.assetCode) {
+      throw new ValidationError(
+        `Selected asset ${rawAssetCode} does not match the Parent Order selected asset (${parentAsset.assetCode}).`,
+      );
+    }
+  }
+
+  const rawToken = explicitPaymentAsset?.trim() ?? "";
   if (rawToken) {
     if (!ASSET_TOKEN_CONTRACT_PATTERN.test(rawToken)) {
       throw new ValidationError("Invalid payment asset contract address.");
@@ -180,7 +201,11 @@ export async function resolveAgreementPaymentAsset(
         `Payment asset ${explicitCode} does not match the Parent Order selected asset (${parentAsset.assetCode}).`,
       );
     }
-    return parentAsset.assetTokenAddress;
+    if (rawToken !== parentAsset.assetTokenAddress) {
+      throw new ValidationError(
+        `Payment asset token address does not match the Parent Order selected asset (${parentAsset.assetCode}).`,
+      );
+    }
   }
 
   return parentAsset.assetTokenAddress;

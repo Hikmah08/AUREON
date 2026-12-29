@@ -145,6 +145,7 @@ describe("Explore Tasks backend", () => {
     const created = await createTask({ title: "Owned task", budgetUsdc: "25" });
     assert.equal(created.founderAddress, founder);
     assert.equal(created.approverAddress, founder);
+    assert.equal(created.parentOnchainId, PARENT_ID);
     assert.equal(created.status, "open");
     assert.equal(created.budgetUsdc, "25.00");
     assert.equal(created.verificationCategory, "research_analysis");
@@ -223,6 +224,8 @@ describe("Explore Tasks backend", () => {
     assert.equal(detailAsProvider.statusCode, 200);
     assert.equal(detailAsProvider.json().data.canApply, true);
     assert.equal(detailAsProvider.json().data.applications, undefined);
+    assert.equal(detailAsProvider.json().data.parentOnchainId, undefined);
+    assert.equal(detailAsProvider.json().data.approverAddress, undefined);
 
     const selfApply = await app.inject({
       method: "POST",
@@ -265,6 +268,8 @@ describe("Explore Tasks backend", () => {
     assert.equal(detailAsFounder.statusCode, 200);
     assert.equal(detailAsFounder.json().data.isOwner, true);
     assert.equal(detailAsFounder.json().data.applications.length, 2);
+    assert.equal(detailAsFounder.json().data.parentOnchainId, PARENT_ID);
+    assert.equal(detailAsFounder.json().data.approverAddress, founder);
 
     const unauthorizedAccept = await app.inject({
       method: "POST",

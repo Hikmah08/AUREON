@@ -47,8 +47,23 @@ interface CriterionDraft {
 
 const CRITERION_KEY_RE = /^[a-zA-Z0-9_-]{2,60}$/;
 
+type ParentLookupState =
+  | {
+      key: string;
+      status: "ready";
+      assetCode: AssetCode;
+      paymentAsset: string;
+      owner: string;
+      approver: string;
+    }
+  | {
+      key: string;
+      status: "error";
+      error: string;
+    };
+
 export default function AgreementsPage() {
-  const { address, connect, ensureAuth } = useWallet();
+  const { address, authToken, ensureAuth } = useWallet();
   const [agreements, setAgreements] = useState<AgreementRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -60,7 +75,7 @@ export default function AgreementsPage() {
   const [parentId, setParentId] = useState("2");
   const [childId, setChildId] = useState("");
   const [providerAddr, setProviderAddr] = useState("");
-  const [approverAddr, setApproverAddr] = useState("");
+  const [parentLookup, setParentLookup] = useState<ParentLookupState | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [deliverablesText, setDeliverablesText] = useState("Completed report\nSupporting evidence");
@@ -72,7 +87,6 @@ export default function AgreementsPage() {
   const [reviewHours, setReviewHours] = useState("120");
   const [revisionAllowance, setRevisionAllowance] = useState("2");
   const [category, setCategory] = useState<VerificationCategory>("research_analysis");
-  const [parentAssetCode, setParentAssetCode] = useState<AssetCode | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -98,7 +112,10 @@ export default function AgreementsPage() {
     api
       .listAgreements()
       .then((list) => {
-        if (active) setAgreements(list);
+        if (active) {
+          setAgreements(list);
+          setError(null);
+        }
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : "Failed to load agreements.");
@@ -109,30 +126,59 @@ export default function AgreementsPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [authToken]);
+
+  const parsedParentId = Number(parentId);
+  const isValidParentId = Number.isSafeInteger(parsedParentId) && parsedParentId > 0;
+  const parentLookupKey =
+    createOpen && authToken && isValidParentId ? `${authToken}:${parsedParentId}` : null;
+  const activeParentLookup =
+    parentLookup && parentLookup.key === parentLookupKey ? parentLookup : null;
+  const parentAssetCode = activeParentLookup?.status === "ready" ? activeParentLookup.assetCode : null;
+  const parentPaymentAsset =
+    activeParentLookup?.status === "ready" ? activeParentLookup.paymentAsset : null;
+  const parentOwner = activeParentLookup?.status === "ready" ? activeParentLookup.owner : null;
+  const parentApprover = activeParentLookup?.status === "ready" ? activeParentLookup.approver : null;
+  const parentLoading = parentLookupKey !== null && activeParentLookup === null;
+  const parentError =
+    activeParentLookup?.status === "error" ? activeParentLookup.error : null;
 
   useEffect(() => {
-    if (!createOpen) return;
+    if (!parentLookupKey) return;
     const id = Number(parentId);
-    if (!Number.isSafeInteger(id) || id <= 0) {
-      return;
-    }
     let active = true;
     const timer = setTimeout(() => {
       api
         .getParent(id)
         .then((parent) => {
-          if (active) setParentAssetCode(resolveOrderAsset(parent).code);
+          if (!active) return;
+          const asset = resolveOrderAsset(parent);
+          setParentLookup({
+            key: parentLookupKey,
+            status: "ready",
+            assetCode: asset.code,
+            paymentAsset: asset.token,
+            owner: parent.owner,
+            approver: parent.approver,
+          });
         })
-        .catch(() => {
-          if (active) setParentAssetCode(null);
+        .catch((err) => {
+          if (!active) return;
+          setParentLookup({
+            key: parentLookupKey,
+            status: "error",
+            error:
+              err instanceof Error
+                ? err.message
+                : "Parent Order could not be loaded from the connected account.",
+          });
         });
-    }, 350);
+    }, 300);
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [createOpen, parentId]);
+  }, [parentLookupKey, parentId]);
 
   const sorted = useMemo(
     () => [...agreements].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)),
@@ -222,8 +268,8 @@ export default function AgreementsPage() {
     setTitle("");
     setDescription("");
     setProviderAddr("");
-    setApproverAddr("");
     setChildId("");
+    setParentLookup(null);
     setCriteria([
       { criterionKey: "primary_requirement", title: "Primary requirement", description: "", required: true },
     ]);
@@ -242,8 +288,18 @@ export default function AgreementsPage() {
       setFormError("Enter a valid provider Stellar address (G…).");
       return;
     }
-    if (approverAddr.trim() && !isValidStellarAddress(approverAddr)) {
-      setFormError("Approver must be a valid Stellar address (G…) or left empty to default to the owner.");
+    if (!address || !parentOwner || !parentApprover || !parentAssetCode || !parentPaymentAsset) {
+      setFormError(
+        parentLoading
+          ? "Parent Order is still loading. Wait for the on-chain owner, approver and asset to resolve."
+          : "Load a Parent Order owned by the connected wallet before proposing an agreement.",
+      );
+      return;
+    }
+    if (parentOwner !== address) {
+      setFormError(
+        `Only the on-chain owner of Parent Order #${parentId} (${shortAddress(parentOwner)}) may propose an agreement.`,
+      );
       return;
     }
     if (title.trim().length < 3) {
@@ -292,23 +348,25 @@ export default function AgreementsPage() {
 
     setSaving(true);
     try {
-      let wallet = address;
-      if (!wallet) {
-        wallet = await connect();
-        if (!wallet) return;
-      }
+      const wallet = address;
       const token = await ensureAuth();
       if (!token) {
         setFormError("Wallet connection and signature authentication are required.");
+        return;
+      }
+      if (wallet !== parentOwner) {
+        setFormError(
+          `Only the on-chain owner of Parent Order #${parentId} may propose an agreement.`,
+        );
         return;
       }
       const due = new Date(Date.now() + days * 86_400_000).toISOString();
       const created = await api.createAgreement({
         parentOnchainId: Number(parentId),
         childOnchainId: childId ? Number(childId) : null,
-        ownerAddress: wallet,
+        ownerAddress: parentOwner,
         providerAddress: providerAddr.trim(),
-        approverAddress: approverAddr.trim() || wallet,
+        approverAddress: parentApprover,
         title: title.trim(),
         description: description.trim(),
         deliverables,
@@ -319,6 +377,8 @@ export default function AgreementsPage() {
           required: c.required,
         })),
         budgetUsdc: budget.trim(),
+        paymentAsset: parentPaymentAsset,
+        assetCode: parentAssetCode,
         submissionDeadline: due,
         reviewPeriodHours: Math.max(1, Number(reviewHours) || 120),
         revisionAllowance: Math.max(0, Number(revisionAllowance) || 0),
@@ -327,7 +387,7 @@ export default function AgreementsPage() {
       setCreateOpen(false);
       resetCreateForm();
       setStatusMsg(
-        `Agreement proposed (v1 hash ${created.currentAgreementHash.slice(0, 16)}…). Awaiting provider confirmation.`,
+        `Agreement proposed for ${budget.trim()} ${parentAssetCode} (v1 hash ${created.currentAgreementHash.slice(0, 16)}…). Awaiting provider confirmation.`,
       );
       void reload();
     } catch (err) {
@@ -606,6 +666,13 @@ export default function AgreementsPage() {
                               </span>
                               <HashChip hash={v.agreementHash} label="hash" />
                               <span>
+                                Budget{" "}
+                                {formatAssetFromStroops(
+                                  v.budgetStroops,
+                                  resolveAgreementAsset(v.paymentAsset),
+                                )}
+                              </span>
+                              <span>
                                 Review {v.reviewPeriodHours}h · revisions {v.revisionAllowance}
                               </span>
                             </div>
@@ -667,7 +734,7 @@ export default function AgreementsPage() {
                 value={parentId}
                 onChange={(e) => {
                   setParentId(e.target.value);
-                  setParentAssetCode(null);
+                  setParentLookup(null);
                 }}
                 required
                 inputMode="numeric"
@@ -689,11 +756,53 @@ export default function AgreementsPage() {
             </div>
           </div>
 
-          <div className="inset p-3 text-ink-2">
-            Owner:{" "}
-            <span className="font-mono text-ink">
-              {address || "Connect wallet — your address becomes the owner"}
-            </span>
+          <div className="inset space-y-2 p-3 text-ink-2">
+            <div>
+              Connected wallet:{" "}
+              <span className="font-mono text-ink">
+                {address || "Not connected"}
+              </span>
+            </div>
+            {!authToken ? (
+              <p className="text-ink-3">
+                Connect and authenticate your wallet to load the Parent Order&apos;s on-chain
+                owner, approver and payment asset.
+              </p>
+            ) : parentLoading ? (
+              <p className="text-ink-3">Loading Parent Order #{parentId} from chain…</p>
+            ) : parentError ? (
+              <p role="alert" className="text-bad">
+                {parentError}
+              </p>
+            ) : parentOwner && parentApprover ? (
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div>
+                  <span className="text-ink-3">On-chain owner: </span>
+                  <AddressChip address={parentOwner} />
+                </div>
+                <div>
+                  <span className="text-ink-3">On-chain approver: </span>
+                  <AddressChip address={parentApprover} />
+                </div>
+                <div>
+                  <span className="text-ink-3">Parent asset: </span>
+                  <span className="font-mono font-semibold text-ink">
+                    {parentAssetCode ?? "—"}
+                  </span>
+                </div>
+                {address && parentOwner !== address && (
+                  <p className="text-bad sm:col-span-2">
+                    Connected wallet is not the on-chain owner of Parent Order #{parentId}.
+                    Only {shortAddress(parentOwner)} may propose this agreement.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="text-ink-3">
+                Enter a Parent Order ID owned by the connected wallet to load its on-chain
+                owner, approver and asset.
+              </p>
+            )}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -713,15 +822,16 @@ export default function AgreementsPage() {
             </div>
             <div>
               <label className="label" htmlFor="ag-approver">
-                Approver wallet (defaults to owner)
+                Approver wallet (from on-chain Parent Order)
               </label>
               <input
                 id="ag-approver"
-                value={approverAddr}
-                onChange={(e) => setApproverAddr(e.target.value)}
-                placeholder="G..."
+                value={parentApprover ?? ""}
+                readOnly
+                placeholder="Loaded from Parent Order"
                 spellCheck={false}
                 className="input input-mono"
+                aria-readonly="true"
               />
             </div>
           </div>
@@ -892,8 +1002,9 @@ export default function AgreementsPage() {
                 className="input input-mono"
               />
               <p className="field-hint">
-                Uses the selected Parent Order&apos;s asset (USDC or XLM). Mismatched assets are
-                rejected by the backend.
+                {parentAssetCode
+                  ? `Inherited from Parent Order #${parentId || "—"}: amounts, payloads and confirmations use ${parentAssetCode}. Mismatched assets are rejected.`
+                  : "Load a Parent Order to derive whether the budget is XLM or USDC. Assets are never mixed or silently converted."}
               </p>
             </div>
             <div>

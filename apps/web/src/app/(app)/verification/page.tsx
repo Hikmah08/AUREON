@@ -117,6 +117,7 @@ export default function VerificationPage() {
           provider: ver.aiProvider,
           model: ver.aiModel,
         });
+        setError(null);
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : "Failed to load verification status.");
@@ -127,7 +128,7 @@ export default function VerificationPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [authToken]);
 
   const selectedChild = useMemo(
     () => children.find((c) => String(c.id) === selectedChildId) ?? null,

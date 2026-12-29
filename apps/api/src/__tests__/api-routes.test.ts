@@ -38,12 +38,22 @@ describe("REST API surface & security checks", () => {
   });
 
   it("validates invalid parent/child IDs with 400", async () => {
-    const pRes = await app.inject({ method: "GET", url: "/api/parents/not-a-number" });
+    const { token } = signSessionToken(Keypair.random().publicKey());
+    const headers = { authorization: `Bearer ${token}` };
+    const pRes = await app.inject({
+      method: "GET",
+      url: "/api/parents/not-a-number",
+      headers,
+    });
     assert.equal(pRes.statusCode, 400);
     assert.equal(pRes.json().success, false);
     assert.equal(pRes.json().error.code, "VALIDATION_ERROR");
 
-    const cRes = await app.inject({ method: "GET", url: "/api/children/-5" });
+    const cRes = await app.inject({
+      method: "GET",
+      url: "/api/children/-5",
+      headers,
+    });
     assert.equal(cRes.statusCode, 400);
   });
 

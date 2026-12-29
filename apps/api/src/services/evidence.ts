@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { getConfig } from "../config/env.js";
 import { dbQuery, isDatabaseConfigured, withTransaction } from "../db/pool.js";
+import { listOpenTaskRecords } from "../db/taskStore.js";
 import { NotFoundError, ValidationError } from "../utils/errors.js";
 import { sanitizeText } from "../utils/validation.js";
 import { getEvidenceStorageAdapter } from "./evidenceStorage.js";
@@ -30,10 +31,13 @@ export type EvidenceStage =
 export interface EvidenceRecord {
   id: string;
   child_onchain_id: number;
+  task_id: string | null;
+  task_title?: string | null;
   submitted_by: string;
   version: number;
   title: string;
   description: string | null;
+  evidence_links: string[];
   original_filename: string;
   storage_key: string;
   mime_type: string;
@@ -46,6 +50,80 @@ export interface EvidenceRecord {
   storage_backend?: "local" | "s3";
   created_at: string;
   disclaimer: string;
+}
+
+const MAX_EVIDENCE_LINKS = 20;
+const MAX_EVIDENCE_LINK_LENGTH = 2000;
+
+function normalizeStoredLinks(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === "string");
+}
+
+/**
+ * Validates provider-supplied evidence links. Links are stored as metadata only;
+ * AUREON never fetches them during upload.
+ */
+export function normalizeEvidenceLinks(input: unknown): string[] {
+  const candidates = Array.isArray(input)
+    ? input
+    : typeof input === "string"
+      ? input
+          .split(/[\n,]/)
+          .map((value) => value.trim())
+          .filter(Boolean)
+      : [];
+
+  if (candidates.length > MAX_EVIDENCE_LINKS) {
+    throw new ValidationError(
+      `At most ${MAX_EVIDENCE_LINKS} evidence links may be submitted.`,
+    );
+  }
+
+  const normalized: string[] = [];
+  for (const candidate of candidates) {
+    const raw = String(candidate).trim();
+    if (!raw) continue;
+    if (raw.length > MAX_EVIDENCE_LINK_LENGTH) {
+      throw new ValidationError(
+        `Evidence links must be at most ${MAX_EVIDENCE_LINK_LENGTH} characters.`,
+      );
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(raw);
+    } catch {
+      throw new ValidationError(`Invalid evidence link: ${raw}.`);
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new ValidationError(
+        "Evidence links must use http:// or https:// URLs.",
+      );
+    }
+    if (!normalized.includes(raw)) normalized.push(raw);
+  }
+  return normalized;
+}
+
+/** Accepts a multipart field containing newline-separated links or a JSON array. */
+export function parseEvidenceLinksField(raw: unknown): string[] {
+  if (Array.isArray(raw)) return normalizeEvidenceLinks(raw);
+  if (typeof raw !== "string") return [];
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      if (!Array.isArray(parsed)) {
+        throw new ValidationError("Evidence links must be a JSON array or one link per line.");
+      }
+      return normalizeEvidenceLinks(parsed);
+    } catch (error) {
+      if (error instanceof ValidationError) throw error;
+      throw new ValidationError("Evidence links must be valid JSON or one link per line.");
+    }
+  }
+  return normalizeEvidenceLinks(trimmed.split(/\r?\n/));
 }
 
 const TRUST_DISCLAIMER =
@@ -113,8 +191,11 @@ export async function saveEvidence(input: {
   mimeType: string;
   buffer: Buffer;
   agreementVersion?: number | null;
+  taskId?: string | null;
+  evidenceLinks?: string[];
 }): Promise<EvidenceRecord> {
   validateEvidenceFile(input.mimeType, input.buffer.byteLength);
+  const evidenceLinks = normalizeEvidenceLinks(input.evidenceLinks ?? []);
 
   const storage = getEvidenceStorageAdapter();
   const sha256Hash = computeSha256Hex(input.buffer);
@@ -148,17 +229,19 @@ export async function saveEvidence(input: {
         const version = Number(versionRes.rows[0]?.next_version ?? 1);
         const inserted = await client.query<Omit<EvidenceRecord, "disclaimer">>(
           `INSERT INTO evidence_metadata (
-            id, child_onchain_id, submitted_by, version, title, description,
-            original_filename, storage_key, mime_type, file_size_bytes, sha256_hash
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+            id, child_onchain_id, task_id, submitted_by, version, title, description,
+            evidence_links, original_filename, storage_key, mime_type, file_size_bytes, sha256_hash
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13)
           RETURNING *`,
           [
             id,
             input.childOnchainId,
+            input.taskId ?? null,
             input.submittedBy,
             version,
             cleanTitle,
             cleanDescription,
+            JSON.stringify(evidenceLinks),
             safeName,
             storageKey,
             input.mimeType,
@@ -171,8 +254,11 @@ export async function saveEvidence(input: {
            VALUES ($1,$2,$3,'evidence_submitted',$4)`,
           [id, input.childOnchainId, input.submittedBy, `Uploaded version ${version}: ${safeName}`],
         );
+        const insertedRecord = inserted.rows[0]!;
         return {
-          ...inserted.rows[0]!,
+          ...insertedRecord,
+          task_id: insertedRecord.task_id ?? null,
+          evidence_links: normalizeStoredLinks(insertedRecord.evidence_links),
           agreement_version: input.agreementVersion ?? null,
           storage_backend: storage.backend,
           disclaimer: TRUST_DISCLAIMER,
@@ -196,10 +282,12 @@ export async function saveEvidence(input: {
   const record: EvidenceRecord = {
     id,
     child_onchain_id: input.childOnchainId,
+    task_id: input.taskId ?? null,
     submitted_by: input.submittedBy,
     version,
     title: cleanTitle,
     description: cleanDescription,
+    evidence_links: evidenceLinks,
     original_filename: safeName,
     storage_key: storageKey,
     mime_type: input.mimeType,
@@ -219,6 +307,19 @@ export async function saveEvidence(input: {
   return record;
 }
 
+function normalizeEvidenceRecord(
+  row: Partial<EvidenceRecord> & Omit<EvidenceRecord, "disclaimer" | "evidence_links" | "task_id">,
+  overrides?: Partial<EvidenceRecord>,
+): EvidenceRecord {
+  return {
+    ...row,
+    ...overrides,
+    task_id: row.task_id ?? null,
+    evidence_links: normalizeStoredLinks(row.evidence_links),
+    disclaimer: TRUST_DISCLAIMER,
+  };
+}
+
 export async function listEvidenceForChild(
   childOnchainId?: number,
 ): Promise<EvidenceRecord[]> {
@@ -233,13 +334,14 @@ export async function listEvidenceForChild(
       : await dbQuery<Omit<EvidenceRecord, "disclaimer">>(
           `SELECT * FROM evidence_metadata ORDER BY created_at DESC LIMIT 100`,
         );
-    return res.rows.map((row) => ({ ...row, disclaimer: TRUST_DISCLAIMER }));
+    return res.rows.map((row) => normalizeEvidenceRecord(row));
   }
 
   const index = await readSidecarIndex();
-  return childOnchainId
+  const filtered = childOnchainId
     ? index.filter((item) => item.child_onchain_id === childOnchainId)
     : index;
+  return filtered.map((item) => normalizeEvidenceRecord(item));
 }
 
 export async function getEvidenceById(id: string): Promise<EvidenceRecord> {
@@ -249,7 +351,7 @@ export async function getEvidenceById(id: string): Promise<EvidenceRecord> {
       [id],
     );
     if (res.rows[0]) {
-      return { ...res.rows[0], disclaimer: TRUST_DISCLAIMER };
+      return normalizeEvidenceRecord(res.rows[0]);
     }
     throw new NotFoundError(`Evidence record ${id} was not found.`);
   }
@@ -259,7 +361,32 @@ export async function getEvidenceById(id: string): Promise<EvidenceRecord> {
   if (!found) {
     throw new NotFoundError(`Evidence record ${id} was not found.`);
   }
-  return found;
+  return normalizeEvidenceRecord(found);
+}
+
+/** Adds marketplace task context without exposing parent or private account data. */
+export async function enrichEvidenceWithTaskContext(
+  records: EvidenceRecord[],
+): Promise<EvidenceRecord[]> {
+  if (records.length === 0) return records;
+  const tasks = await listOpenTaskRecords();
+  const taskById = new Map(tasks.map((task) => [task.id, task]));
+  const taskByChildId = new Map(
+    tasks
+      .filter((task) => task.assignedChildOnchainId !== null)
+      .map((task) => [task.assignedChildOnchainId as number, task]),
+  );
+  return records.map((record) => {
+    const task =
+      (record.task_id ? taskById.get(record.task_id) : undefined) ??
+      taskByChildId.get(record.child_onchain_id);
+    return {
+      ...record,
+      task_id: record.task_id ?? task?.id ?? null,
+      task_title: task?.title ?? null,
+      evidence_links: normalizeStoredLinks(record.evidence_links),
+    };
+  });
 }
 
 export async function readEvidenceFile(id: string): Promise<{

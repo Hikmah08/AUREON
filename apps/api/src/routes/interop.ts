@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { listChildren } from "../blockchain/aureon.js";
+import { requireAuth } from "../middleware/auth.js";
+import { loadAccessibleOrderSet } from "../services/orderAccess.js";
 import {
   buildA2AAgentCard,
   executeMcpTool,
@@ -58,10 +59,11 @@ export async function interopRoutes(app: FastifyInstance) {
     }
 
     if (rpcReq.method === "tools/call") {
+      await requireAuth(request);
       const toolName = String(rpcReq.params?.name ?? "");
       const toolArgs = (rpcReq.params?.arguments ?? {}) as Record<string, unknown>;
       try {
-        const output = await executeMcpTool(toolName, toolArgs);
+        const output = await executeMcpTool(toolName, toolArgs, request.authUser?.sub);
         return reply.send({
           jsonrpc: "2.0",
           id,
@@ -85,9 +87,10 @@ export async function interopRoutes(app: FastifyInstance) {
     return sendError(reply, 400, "MCP_METHOD_NOT_FOUND", `Unsupported MCP method: ${rpcReq.method}`);
   });
 
-  // A2A task discovery endpoint
+  // A2A task discovery endpoint (authenticated and scoped to accessible orders)
   app.get("/a2a/tasks", {
-    schema: { tags: ["Interoperability"], summary: "Discover delegated work orders in A2A task format" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Interoperability"], summary: "Discover accessible delegated work orders in A2A task format" },
   }, async (request, reply) => {
     const query = parseOrThrow(
       z.object({
@@ -97,7 +100,8 @@ export async function interopRoutes(app: FastifyInstance) {
       request.query,
     );
 
-    let children = await listChildren();
+    let children = (await loadAccessibleOrderSet(request.authUser!.sub))
+      .accessibleChildren;
     if (query.status) {
       children = children.filter(
         (c) => c.status.toLowerCase() === query.status!.toLowerCase(),

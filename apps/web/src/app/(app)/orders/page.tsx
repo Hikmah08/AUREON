@@ -27,7 +27,7 @@ import {
 const PAGE_SIZE = 10;
 
 export default function OrdersPage() {
-  const { address, connect, ensureAuth, openTxReview } = useWallet();
+  const { address, authToken, connect, ensureAuth, openTxReview } = useWallet();
   const [parents, setParents] = useState<ParentOrder[]>([]);
   const [filter, setFilter] = useState<"ALL" | "Active" | "Closed">("ALL");
   const [search, setSearch] = useState("");
@@ -61,7 +61,10 @@ export default function OrdersPage() {
     api
       .listParents()
       .then((list) => {
-        if (active) setParents(list);
+        if (active) {
+          setParents(list);
+          setError(null);
+        }
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : "Failed to load parent orders.");
@@ -72,7 +75,7 @@ export default function OrdersPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [authToken]);
 
   function changeFilter(next: "ALL" | "Active" | "Closed") {
     setFilter(next);

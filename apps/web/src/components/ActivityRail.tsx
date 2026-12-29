@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeftRight, CheckCircle2, CircleAlert, Clock, X } from "lucide-react";
 import { api, EXPLORER_BASE, shortAddress } from "@/lib/api";
 import type { DeadlineItem, HorizonTransactionSummary, OverviewMetrics } from "@/lib/types";
+import { useWallet } from "./WalletProvider";
 import { SkeletonLine } from "./ui";
 
 const TINTS = [
@@ -40,6 +41,7 @@ function participants(overview: OverviewMetrics) {
 }
 
 export function ActivityRail({ docked, onClose }: { docked: boolean; onClose: () => void }) {
+  const { authToken } = useWallet();
   const [overview, setOverview] = useState<OverviewMetrics | null>(null);
   const [transactions, setTransactions] = useState<HorizonTransactionSummary[]>([]);
   const [deadlines, setDeadlines] = useState<DeadlineItem[]>([]);
@@ -59,7 +61,7 @@ export function ActivityRail({ docked, onClose }: { docked: boolean; onClose: ()
     return () => {
       active = false;
     };
-  }, []);
+  }, [authToken]);
 
   const attention = [
     ...(overview?.disputesRequiringAttention ?? []).map((child) => ({

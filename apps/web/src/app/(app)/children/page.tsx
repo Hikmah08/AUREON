@@ -43,7 +43,7 @@ const STATUSES: Array<"ALL" | ChildStatus> = [
 const PAGE_SIZE = 10;
 
 export default function ChildOrdersPage() {
-  const { address, connect, ensureAuth, openTxReview } = useWallet();
+  const { address, authToken, connect, ensureAuth, openTxReview } = useWallet();
   const [children, setChildren] = useState<ChildOrder[]>([]);
   const [parents, setParents] = useState<ParentOrder[]>([]);
   const [statusFilter, setStatusFilter] = useState<"ALL" | ChildStatus>("ALL");
@@ -83,6 +83,7 @@ export default function ChildOrdersPage() {
         if (!active) return;
         setChildren(childList);
         setParents(parentList);
+        setError(null);
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : "Failed to load child orders.");
@@ -93,7 +94,7 @@ export default function ChildOrdersPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [authToken]);
 
   function changeStatusFilter(next: "ALL" | ChildStatus) {
     setStatusFilter(next);

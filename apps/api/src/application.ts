@@ -23,6 +23,7 @@ import { verificationRoutes } from "./routes/verification.js";
 import { deadlineRoutes } from "./routes/deadlines.js";
 import { reputationRoutes } from "./routes/reputation.js";
 import { taskRoutes } from "./routes/tasks.js";
+import { notificationRoutes } from "./routes/notifications.js";
 import { processDueDeadlines } from "./services/deadlines.js";
 import { PostgresRateLimitStore } from "./services/rateLimitStore.js";
 import { AppError, isDatabaseConnectionError } from "./utils/errors.js";
@@ -100,6 +101,8 @@ export async function buildApp(options?: { logger?: boolean }) {
               "req.headers['x-goog-api-key']",
               "req.body.signature",
               "req.body.signedXdr",
+              "req.body.assetIntent.signature",
+              "req.body.assetIntent.signedChallengeXdr",
               "req.body.apiKey",
             ],
           },
@@ -373,6 +376,7 @@ export async function buildApp(options?: { logger?: boolean }) {
   await app.register(deadlineRoutes, { prefix: "/api" });
   await app.register(reputationRoutes, { prefix: "/api" });
   await app.register(taskRoutes, { prefix: "/api" });
+  await app.register(notificationRoutes, { prefix: "/api" });
   await app.register(disputeRoutes, { prefix: "/api" });
   await app.register(agentRoutes, { prefix: "/api" });
   await app.register(evidenceRoutes, { prefix: "/api" });

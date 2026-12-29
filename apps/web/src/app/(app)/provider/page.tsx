@@ -43,7 +43,7 @@ import {
 } from "@/components/ui";
 
 export default function ProviderDeskPage() {
-  const { address, ensureAuth, openTxReview } = useWallet();
+  const { address, authToken, ensureAuth, openTxReview } = useWallet();
   const [children, setChildren] = useState<ChildOrder[]>([]);
   const [agreements, setAgreements] = useState<AgreementRecord[]>([]);
   const [deadlines, setDeadlines] = useState<DeadlineItem[]>([]);
@@ -92,6 +92,7 @@ export default function ProviderDeskPage() {
         setAgreements(a);
         setDeadlines(d.events);
         setEvidence(e.records);
+        setError(null);
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : "Failed to load provider workspace.");
@@ -102,7 +103,7 @@ export default function ProviderDeskPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [authToken]);
 
   const scopedChildren = useMemo(
     () => (address ? children.filter((c) => c.provider === address) : children),

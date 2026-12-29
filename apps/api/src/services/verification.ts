@@ -590,43 +590,49 @@ export async function assertSettlementEligibility(params: {
   }
 
   const agreement = await getAgreementRecordByChildId(params.childOnchainId);
-  if (agreement) {
-    if (agreement.status !== "active" && agreement.status !== "completed") {
-      throw new ConflictError(
-        `Associated agreement is "${agreement.status}". Settlement requires a mutually confirmed and funded active agreement.`,
-      );
-    }
+  if (!agreement) {
+    throw new ConflictError(
+      "Settlement requires an active agreement and a current dual-verification decision.",
+    );
+  }
+  if (agreement.status !== "active" && agreement.status !== "completed") {
+    throw new ConflictError(
+      `Associated agreement is "${agreement.status}". Settlement requires a mutually confirmed and funded active agreement.`,
+    );
+  }
 
-    if (params.childProvider !== undefined && agreement.providerAddress !== params.childProvider) {
-      throw new ConflictError(
-        "Agreement provider does not match the on-chain child provider; settlement is blocked.",
-      );
-    }
-    if (params.parentOwner !== undefined && agreement.ownerAddress !== params.parentOwner) {
-      throw new ConflictError(
-        "Agreement owner does not match the on-chain parent owner; settlement is blocked.",
-      );
-    }
-    if (params.parentApprover !== undefined && agreement.approverAddress !== params.parentApprover) {
-      throw new ConflictError(
-        "Agreement approver does not match the on-chain parent approver; settlement is blocked.",
-      );
-    }
+  if (params.childProvider !== undefined && agreement.providerAddress !== params.childProvider) {
+    throw new ConflictError(
+      "Agreement provider does not match the on-chain child provider; settlement is blocked.",
+    );
+  }
+  if (params.parentOwner !== undefined && agreement.ownerAddress !== params.parentOwner) {
+    throw new ConflictError(
+      "Agreement owner does not match the on-chain parent owner; settlement is blocked.",
+    );
+  }
+  if (params.parentApprover !== undefined && agreement.approverAddress !== params.parentApprover) {
+    throw new ConflictError(
+      "Agreement approver does not match the on-chain parent approver; settlement is blocked.",
+    );
+  }
 
-    const activeVer = getActiveVersion(agreement);
-    if (activeVer.verificationConfig.requireDualApproval) {
-      const decisions = await listVerificationDecisions(params.childOnchainId);
-      const currentVersion =
-        params.submissionCount !== undefined ? Math.max(1, params.submissionCount) : undefined;
-      const latest =
-        currentVersion !== undefined
-          ? decisions.find((d) => d.submissionVersion === currentVersion)
-          : decisions[0];
-      if (!latest || latest.overallStatus !== "ELIGIBLE_FOR_SETTLEMENT") {
-        throw new ConflictError(
-          `Dual verification gate blocked settlement (current decision: ${latest?.overallStatus ?? "AWAITING_VERIFICATION"}). Both founder and AI approval (or a resolved dispute) are required.`,
-        );
-      }
-    }
+  const activeVer = getActiveVersion(agreement);
+  if (!activeVer.verificationConfig.requireDualApproval) {
+    throw new ConflictError(
+      "Settlement requires dual founder and AI verification; the agreement cannot disable this gate.",
+    );
+  }
+  const decisions = await listVerificationDecisions(params.childOnchainId);
+  const currentVersion =
+    params.submissionCount !== undefined ? Math.max(1, params.submissionCount) : undefined;
+  const latest =
+    currentVersion !== undefined
+      ? decisions.find((d) => d.submissionVersion === currentVersion)
+      : decisions[0];
+  if (!latest || latest.overallStatus !== "ELIGIBLE_FOR_SETTLEMENT") {
+    throw new ConflictError(
+      `Dual verification gate blocked settlement (current decision: ${latest?.overallStatus ?? "AWAITING_VERIFICATION"}). Both founder and AI approval (or a resolved dispute) are required.`,
+    );
   }
 }

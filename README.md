@@ -4,9 +4,10 @@ AUREON is the transaction assurance layer for the autonomous economy on **Stella
 
 ## Architecture
 
-- **`contracts/aureon_engine`** — Deployed Rust / Soroban SDK 29 smart contract (38 regression tests).
+- **`contracts/aureon_engine`** — Deployed Rust / Soroban SDK 29 smart contract (41 host-side regression tests).
   - **Contract ID (Testnet):** `CDKCNHEUSOG7FRRNDDS2KFS7XII3CN4ESPGVUE4E2DX46NUKQMTTYKEH`
   - **USDC Asset (Testnet):** `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`
+  - **Native XLM SAC (Testnet):** `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`
 - **`apps/api`** — Fastify + TypeScript REST API, `@stellar/stellar-sdk` v17 Soroban integration, PostgreSQL migration-based indexing, SEP-53 Ed25519 wallet challenge auth (plus signed-challenge-transaction fallback), SHA-256 off-chain evidence storage (local filesystem or S3-compatible object storage), MCP JSON-RPC 2.0 endpoint, A2A Agent Card, OpenAPI 3.1 docs (`/docs`). Runs locally as a Node server or on Vercel Functions.
 - **`apps/web`** — Next.js 16 + React 19 + Tailwind CSS v4 command centre with multi-wallet connectivity (Freighter/Varial, LOBSTR, xBull, Albedo, Rabet, Hana Wallet, Bitget Wallet, OneKey, Klever, Cactus Link, Scopuly via `@creit.tech/stellar-wallets-kit`) and client-side transaction signing.
 

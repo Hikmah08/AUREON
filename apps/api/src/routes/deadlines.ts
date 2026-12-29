@@ -5,19 +5,38 @@ import {
   getDeadlineOverview,
   processDueDeadlines,
 } from "../services/deadlines.js";
+import {
+  getAccessibleChildWithParent,
+  loadAccessibleOrderSet,
+} from "../services/orderAccess.js";
 import { sendSuccess } from "../utils/response.js";
 import { parseOrThrow, positiveIntIdSchema } from "../utils/validation.js";
 
 export async function deadlineRoutes(app: FastifyInstance) {
   app.get("/deadlines", {
-    schema: { tags: ["Deadlines"], summary: "List server-authoritative UTC deadlines and review timeouts" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Deadlines"], summary: "List accessible server-authoritative UTC deadlines and review timeouts" },
   }, async (request, reply) => {
     const query = parseOrThrow(
       z.object({ childId: positiveIntIdSchema.optional() }),
       request.query,
     );
+    if (query.childId) {
+      await getAccessibleChildWithParent(query.childId, request.authUser!.sub);
+    }
     const overview = await getDeadlineOverview(query.childId);
-    return sendSuccess(reply, overview);
+    if (query.childId) {
+      return sendSuccess(reply, overview);
+    }
+    const accessible = await loadAccessibleOrderSet(request.authUser!.sub);
+    const ids = accessible.accessibleChildIds;
+    return sendSuccess(reply, {
+      ...overview,
+      events: overview.events.filter((event) => ids.has(event.childOnchainId)),
+      timeouts: overview.timeouts.filter((timeout) =>
+        ids.has(timeout.childOnchainId),
+      ),
+    });
   });
 
   app.post("/deadlines/sweep", {

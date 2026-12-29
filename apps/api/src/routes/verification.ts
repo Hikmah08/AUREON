@@ -8,6 +8,10 @@ import {
   listVerificationReports,
 } from "../db/workflowStore.js";
 import { requireAuth } from "../middleware/auth.js";
+import {
+  getAccessibleChildWithParent,
+  loadAccessibleOrderSet,
+} from "../services/orderAccess.js";
 import { listEvidenceForChild, readEvidenceFile } from "../services/evidence.js";
 import {
   assertCurrentSubmissionVersion,
@@ -57,19 +61,35 @@ const TEXT_MIME_TYPES = new Set([
 
 export async function verificationRoutes(app: FastifyInstance) {
   app.get("/verifications/status", {
-    schema: { tags: ["Verification"], summary: "List dual verification decisions, reports, and reviews" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Verification"], summary: "List accessible dual verification decisions, reports, and reviews" },
   }, async (request, reply) => {
     const query = parseOrThrow(
       z.object({ childId: positiveIntIdSchema.optional() }),
       request.query,
     );
+    if (query.childId) {
+      await getAccessibleChildWithParent(query.childId, request.authUser!.sub);
+    }
     const config = getConfig();
-    const [decisions, reports, reviews, revisions] = await Promise.all([
+    const [allDecisions, allReports, allReviews, allRevisions] = await Promise.all([
       listVerificationDecisions(query.childId),
       listVerificationReports(query.childId),
       listFounderReviews(query.childId),
       listRevisionRecords(query.childId),
     ]);
+    let decisions = allDecisions;
+    let reports = allReports;
+    let reviews = allReviews;
+    let revisions = allRevisions;
+    if (!query.childId) {
+      const accessible = await loadAccessibleOrderSet(request.authUser!.sub);
+      const ids = accessible.accessibleChildIds;
+      decisions = allDecisions.filter((record) => ids.has(record.childOnchainId));
+      reports = allReports.filter((record) => ids.has(record.childOnchainId));
+      reviews = allReviews.filter((record) => ids.has(record.childOnchainId));
+      revisions = allRevisions.filter((record) => ids.has(record.childOnchainId));
+    }
 
     return sendSuccess(reply, {
       aiProviderConfigured: config.AI_VERIFICATION_PROVIDER !== "none",
@@ -83,9 +103,11 @@ export async function verificationRoutes(app: FastifyInstance) {
   });
 
   app.get("/verifications/child/:childId", {
-    schema: { tags: ["Verification"], summary: "Get full dual verification record for a Child Order" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Verification"], summary: "Get full dual verification record for an accessible Child Order" },
   }, async (request, reply) => {
     const { childId } = parseOrThrow(z.object({ childId: positiveIntIdSchema }), request.params);
+    await getAccessibleChildWithParent(childId, request.authUser!.sub);
     const [decisions, reports, reviews, revisions] = await Promise.all([
       listVerificationDecisions(childId),
       listVerificationReports(childId),

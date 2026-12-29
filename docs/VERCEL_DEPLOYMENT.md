@@ -54,6 +54,7 @@ All of these are validated at startup by `apps/api/src/config/env.ts`. Invalid p
 | `STELLAR_HORIZON_URL` | `https://horizon-testnet.stellar.org` | HTTPS required in production |
 | `STELLAR_CONTRACT_ID` | `CDKCNHEUSOG7FRRNDDS2KFS7XII3CN4ESPGVUE4E2DX46NUKQMTTYKEH` | Preserved V1 contract — do not change |
 | `STELLAR_USDC_CONTRACT_ID` | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` | Testnet USDC asset contract |
+| `STELLAR_XLM_CONTRACT_ID` | `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` | Testnet native XLM Stellar Asset Contract |
 | `PUBLIC_API_URL` | `https://<api-project>.vercel.app` | Used in A2A Agent Card and OpenAPI server URL |
 | `CORS_ORIGINS` | `https://<web-project>.vercel.app` | Exact origins only, comma-separated; wildcards are rejected |
 | `AUTH_TOKEN_SECRET` | random string ≥ 32 chars | HMAC key for bearer session tokens (not a Stellar key) |
@@ -125,6 +126,7 @@ No `vercel.json` is required; do not add `output: "export"`.
 | `NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE` | `Test SDF Network ; September 2015` | Yes |
 | `NEXT_PUBLIC_STELLAR_CONTRACT_ID` | `CDKCNHEUSOG7FRRNDDS2KFS7XII3CN4ESPGVUE4E2DX46NUKQMTTYKEH` | Yes |
 | `NEXT_PUBLIC_STELLAR_USDC_CONTRACT_ID` | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` | Yes |
+| `NEXT_PUBLIC_STELLAR_XLM_CONTRACT_ID` | `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` | Yes |
 | `NEXT_PUBLIC_STELLAR_EXPLORER_URL` | `https://stellar.expert/explorer/testnet` | Recommended |
 
 `NEXT_PUBLIC_*` values are inlined at build time; changing them requires a redeploy.

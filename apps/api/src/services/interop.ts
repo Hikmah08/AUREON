@@ -13,6 +13,13 @@ import {
 } from "../blockchain/aureon.js";
 import { parseAmountToStroops } from "../utils/money.js";
 import { ASSET_CODES } from "../utils/assets.js";
+import { ForbiddenError, UnauthorizedError } from "../utils/errors.js";
+import {
+  assertChildParticipant,
+  getAccessibleChildWithParent,
+  getAccessibleParent,
+  loadAccessibleOrderSet,
+} from "./orderAccess.js";
 import {
   positiveIntIdSchema,
   sha256HexSchema,
@@ -153,7 +160,15 @@ export const MCP_TOOLS: McpToolDefinition[] = [
 export async function executeMcpTool(
   name: string,
   args: Record<string, unknown>,
+  viewerAddress?: string,
 ): Promise<unknown> {
+  const requireViewer = () => {
+    if (!viewerAddress) {
+      throw new UnauthorizedError("Wallet authentication is required for this MCP tool.");
+    }
+    return viewerAddress;
+  };
+
   switch (name) {
     case "get_order": {
       const schema = z.object({
@@ -161,9 +176,14 @@ export async function executeMcpTool(
         id: positiveIntIdSchema,
       });
       const parsed = schema.parse(args);
-      return parsed.type === "parent"
-        ? getParentWithChildren(parsed.id)
-        : getChild(parsed.id);
+      const viewer = requireViewer();
+      if (parsed.type === "parent") {
+        const parent = await getAccessibleParent(parsed.id, viewer);
+        const bundle = await getParentWithChildren(parsed.id);
+        return { ...parent, children: bundle.children };
+      }
+      const { child } = await getAccessibleChildWithParent(parsed.id, viewer);
+      return child;
     }
 
     case "list_orders": {
@@ -172,8 +192,12 @@ export async function executeMcpTool(
         status: z.string().optional(),
       });
       const parsed = schema.parse(args);
+      const viewer = requireViewer();
+      const accessible = await loadAccessibleOrderSet(viewer);
       const items =
-        parsed.type === "parent" ? await listParents() : await listChildren();
+        parsed.type === "parent"
+          ? accessible.ownedParents
+          : accessible.accessibleChildren;
       return parsed.status
         ? items.filter((item) => item.status.toLowerCase() === parsed.status!.toLowerCase())
         : items;
@@ -181,7 +205,7 @@ export async function executeMcpTool(
 
     case "check_budget": {
       const { parent_id } = z.object({ parent_id: positiveIntIdSchema }).parse(args);
-      const parent = await getParent(parent_id);
+      const parent = await getAccessibleParent(parent_id, requireViewer());
       return {
         parent_id: parent.id,
         status: parent.status,
@@ -200,7 +224,11 @@ export async function executeMcpTool(
 
     case "check_approval_status": {
       const { child_id } = z.object({ child_id: positiveIntIdSchema }).parse(args);
-      const child = await getChild(child_id);
+      const { child, parent } = await getAccessibleChildWithParent(
+        child_id,
+        requireViewer(),
+      );
+      assertChildParticipant(child, parent, viewerAddress!);
       return {
         child_id: child.id,
         parent_id: child.parent_id,
@@ -217,11 +245,13 @@ export async function executeMcpTool(
     }
 
     case "get_transaction_status": {
+      requireViewer();
       const { tx_hash } = z.object({ tx_hash: txHashSchema }).parse(args);
       return getTransactionStatus(tx_hash);
     }
 
     case "prepare_create_parent": {
+      const viewer = requireViewer();
       const parsed = z
         .object({
           owner: stellarPublicKeySchema,
@@ -231,6 +261,9 @@ export async function executeMcpTool(
           asset_token_address: stellarContractIdSchema.optional(),
         })
         .parse(args);
+      if (parsed.owner !== viewer) {
+        throw new ForbiddenError("Authenticated wallet must match the parent owner.");
+      }
       return buildCreateParentTx({
         owner: parsed.owner,
         approver: parsed.approver,
@@ -243,6 +276,7 @@ export async function executeMcpTool(
     }
 
     case "prepare_create_child": {
+      const viewer = requireViewer();
       const parsed = z
         .object({
           parent_id: positiveIntIdSchema,
@@ -251,6 +285,10 @@ export async function executeMcpTool(
           budget_usdc: z.string(),
         })
         .parse(args);
+      if (parsed.source_account !== viewer) {
+        throw new ForbiddenError("Authenticated wallet must match the parent owner.");
+      }
+      await getAccessibleParent(parsed.parent_id, viewer);
       return buildCreateChildTx({
         parentId: parsed.parent_id,
         sourceAccount: parsed.source_account,
@@ -260,6 +298,7 @@ export async function executeMcpTool(
     }
 
     case "prepare_submit_evidence": {
+      const viewer = requireViewer();
       const parsed = z
         .object({
           child_id: positiveIntIdSchema,
@@ -267,6 +306,10 @@ export async function executeMcpTool(
           evidence_hash: sha256HexSchema,
         })
         .parse(args);
+      const { child } = await getAccessibleChildWithParent(parsed.child_id, viewer);
+      if (child.provider !== viewer || parsed.source_account !== viewer) {
+        throw new ForbiddenError("Authenticated wallet must match the child provider.");
+      }
       return buildSubmitWorkTx({
         childId: parsed.child_id,
         sourceAccount: parsed.source_account,

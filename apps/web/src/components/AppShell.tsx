@@ -34,6 +34,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const sidebarOpen = sidebar !== "closed";
   const {
     address,
+    accountEpoch,
     walletName,
     network,
     networkMismatch,
@@ -311,7 +312,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
 
-        <main id="main-content" className="mx-auto max-w-[1440px] px-4 py-6 md:px-7">
+        <main
+          key={accountEpoch}
+          id="main-content"
+          className="mx-auto max-w-[1440px] px-4 py-6 md:px-7"
+        >
           {children}
         </main>
       </div>

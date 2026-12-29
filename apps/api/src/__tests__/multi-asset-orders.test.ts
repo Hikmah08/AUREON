@@ -513,6 +513,7 @@ describe("multi-asset API guards", () => {
     const submit = await app.inject({
       method: "POST",
       url: "/api/transactions/submit",
+      headers: { authorization: `Bearer ${token}` },
       payload: {
         signedXdr: "x".repeat(40),
         operation: "create_parent",

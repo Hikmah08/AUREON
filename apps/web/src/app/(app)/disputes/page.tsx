@@ -45,7 +45,7 @@ const OUTCOMES = [
 type OutcomeValue = (typeof OUTCOMES)[number]["value"];
 
 export default function DisputesPage() {
-  const { address, ensureAuth, openTxReview } = useWallet();
+  const { address, authToken, ensureAuth, openTxReview } = useWallet();
   const [disputes, setDisputes] = useState<DisputeListItem[]>([]);
   const [enhanced, setEnhanced] = useState<EnhancedDisputeRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -91,6 +91,7 @@ export default function DisputesPage() {
         if (!active) return;
         setDisputes(Array.isArray(list) ? list : []);
         setEnhanced(Array.isArray(enhancedList) ? enhancedList : []);
+        setError(null);
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : "Failed to load disputes.");
@@ -101,7 +102,7 @@ export default function DisputesPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [authToken]);
 
   const loadDetail = useCallback(async (childId: number) => {
     setDetailLoading(true);

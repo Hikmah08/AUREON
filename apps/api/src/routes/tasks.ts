@@ -11,14 +11,23 @@ import {
   listAvailableOpenTasks,
   listFounderOpenTasks,
   listProviderTaskApplications,
+  listTaskDeliverables,
   rejectTaskApplication,
 } from "../services/tasks.js";
+import { scheduleReviewDeadline } from "../services/deadlines.js";
+import { submitTaskDeliverable } from "../services/deliverables.js";
+import { parseEvidenceLinksField } from "../services/evidence.js";
 import { MAX_STROOPS, parseAmountToStroops } from "../utils/money.js";
+import {
+  optionalStringField,
+  parseEvidenceUpload,
+} from "../utils/evidenceUpload.js";
 import { sendSuccess } from "../utils/response.js";
 import {
   parseOrThrow,
   positiveIntIdSchema,
   sanitizeText,
+  stellarAddressSchema,
 } from "../utils/validation.js";
 
 const taskCategorySchema = z.enum([
@@ -254,5 +263,88 @@ export async function taskRoutes(app: FastifyInstance) {
       actorAddress: request.authUser!.sub,
     });
     return sendSuccess(reply, detail);
+  });
+
+  app.get("/tasks/:taskId/deliverables", {
+    preHandler: [requireAuth],
+    schema: {
+      tags: ["Tasks"],
+      summary: "List task deliverables, verification feedback and dispute history for the founder or accepted provider",
+    },
+  }, async (request, reply) => {
+    const { taskId } = parseOrThrow(taskIdParamsSchema, request.params);
+    const result = await listTaskDeliverables(taskId, request.authUser!.sub);
+    return sendSuccess(reply, result);
+  });
+
+  app.post("/tasks/:taskId/deliverables", {
+    preHandler: [requireAuth],
+    schema: {
+      tags: ["Tasks"],
+      summary: "Submit a deliverable for an accepted task as its assigned provider",
+    },
+  }, async (request, reply) => {
+    const { taskId } = parseOrThrow(taskIdParamsSchema, request.params);
+    const { fields, file } = await parseEvidenceUpload(request);
+    const actorAddress = request.authUser!.sub;
+    const submittedByRaw = optionalStringField(fields.submittedBy);
+    const submittedBy = submittedByRaw
+      ? parseOrThrow(
+          stellarAddressSchema,
+          submittedByRaw,
+          "Invalid submittedBy wallet address",
+        )
+      : actorAddress;
+    const childIdRaw =
+      typeof fields.childId === "number" || typeof fields.childId === "string"
+        ? optionalStringField(String(fields.childId))
+        : undefined;
+    const childId = childIdRaw
+      ? parseOrThrow(positiveIntIdSchema, childIdRaw, "Invalid childId")
+      : undefined;
+    const agreementVersionRaw =
+      typeof fields.agreementVersion === "string" ||
+      typeof fields.agreementVersion === "number"
+        ? Number(fields.agreementVersion)
+        : null;
+    const agreementVersion =
+      agreementVersionRaw &&
+      Number.isInteger(agreementVersionRaw) &&
+      agreementVersionRaw > 0
+        ? agreementVersionRaw
+        : null;
+    const evidenceLinks =
+      fields.evidenceLinks !== undefined
+        ? parseEvidenceLinksField(fields.evidenceLinks)
+        : [];
+
+    const record = await submitTaskDeliverable({
+      taskId,
+      actorAddress,
+      submittedBy,
+      ...(childId !== undefined ? { childId } : {}),
+      ...(optionalStringField(fields.title) !== undefined
+        ? { title: optionalStringField(fields.title) as string }
+        : {}),
+      ...(optionalStringField(fields.description) !== undefined
+        ? { description: optionalStringField(fields.description) as string }
+        : {}),
+      evidenceLinks,
+      file,
+      agreementVersion,
+    });
+
+    await scheduleReviewDeadline({
+      childOnchainId: record.child_onchain_id,
+      submissionVersion: record.version,
+      submittedAt: record.created_at,
+    }).catch((error) => {
+      request.log.error(
+        { err: error, childId: record.child_onchain_id, taskId },
+        "Failed to schedule review deadline",
+      );
+    });
+
+    return sendSuccess(reply, record, { statusCode: 201 });
   });
 }

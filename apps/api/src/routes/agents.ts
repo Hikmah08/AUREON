@@ -1,7 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { listChildren, listParents } from "../blockchain/aureon.js";
 import { isDatabaseConfigured } from "../db/pool.js";
+import {
+  getAccessibleChildWithParent,
+  loadAccessibleOrderSet,
+} from "../services/orderAccess.js";
 import {
   assignAgentToChildInDb,
   createAgentInDb,
@@ -45,7 +48,8 @@ export async function agentRoutes(app: FastifyInstance) {
    * real on-chain participant addresses (owners, approvers, providers) from Soroban state.
    */
   app.get("/agents", {
-    schema: { tags: ["Agents"], summary: "List registered agents and on-chain participants" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Agents"], summary: "List registered agents and accessible on-chain participants" },
   }, async (request, reply) => {
     const query = parseOrThrow(
       paginationQuerySchema.extend({
@@ -55,7 +59,15 @@ export async function agentRoutes(app: FastifyInstance) {
       request.query,
     );
 
-    const [parents, children] = await Promise.all([listParents(), listChildren()]);
+    const accessible = await loadAccessibleOrderSet(request.authUser!.sub);
+    const visibleParentIds = new Set<number>([
+      ...accessible.ownedParents.map((parent) => parent.id),
+      ...accessible.accessibleChildren.map((child) => child.parent_id),
+    ]);
+    const parents = accessible.allParents.filter((parent) =>
+      visibleParentIds.has(parent.id),
+    );
+    const children = accessible.accessibleChildren;
 
     const participantMap = new Map<
       string,
@@ -211,19 +223,35 @@ export async function agentRoutes(app: FastifyInstance) {
     if (agent.created_by !== request.authUser!.sub) {
       throw new ForbiddenError("Only the wallet that registered this agent may assign it.");
     }
+    const { parent } = await getAccessibleChildWithParent(
+      childId,
+      request.authUser!.sub,
+    );
+    if (parent.owner !== request.authUser!.sub) {
+      throw new ForbiddenError(
+        "Only the parent order owner may assign an agent to this child order.",
+      );
+    }
     await assignAgentToChildInDb(childId, id);
     return sendSuccess(reply, { agentId: id, childId, assigned: true });
   });
 
   app.get("/agents/:address/activity", {
-    schema: { tags: ["Agents"], summary: "Get on-chain activity for a wallet address" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Agents"], summary: "Get on-chain activity for the authenticated wallet" },
   }, async (request, reply) => {
     const { address } = parseOrThrow(z.object({ address: stellarAddressSchema }), request.params);
-    const [parents, children] = await Promise.all([listParents(), listChildren()]);
-
-    const ownedParents = parents.filter((p) => p.owner === address);
-    const approvedParents = parents.filter((p) => p.approver === address);
-    const assignedChildren = children.filter((c) => c.provider === address);
+    if (address !== request.authUser!.sub) {
+      throw new ForbiddenError(
+        "Authenticated wallet may only inspect its own order activity.",
+      );
+    }
+    const accessible = await loadAccessibleOrderSet(address);
+    const ownedParents = accessible.allParents.filter((p) => p.owner === address);
+    const approvedParents = accessible.allParents.filter((p) => p.approver === address);
+    const assignedChildren = accessible.accessibleChildren.filter(
+      (c) => c.provider === address,
+    );
 
     return sendSuccess(reply, {
       address,

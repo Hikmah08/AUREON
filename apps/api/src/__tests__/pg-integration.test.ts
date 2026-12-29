@@ -1,4 +1,4 @@
-import { describe, it } from "node:test";
+import { after, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
@@ -15,6 +15,10 @@ import { nextTestChildId } from "./testHelpers.js";
 
 const dbHealth = await checkDatabaseHealth();
 const pgAvailable = dbHealth.configured && dbHealth.connected;
+
+after(async () => {
+  await closePool();
+});
 
 describe("PostgreSQL integration tests", () => {
   it(
@@ -72,7 +76,6 @@ describe("PostgreSQL integration tests", () => {
       } finally {
         await dbQuery(`DELETE FROM audit_events WHERE id = $1`, [eventId]);
       }
-      await closePool();
     },
   );
 
@@ -122,7 +125,6 @@ describe("PostgreSQL integration tests", () => {
         await fs.rm(tmpDir, { recursive: true, force: true });
         delete process.env.EVIDENCE_STORAGE_DIR;
         resetConfigCache();
-        await closePool();
       }
     },
   );

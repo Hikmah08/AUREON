@@ -3,11 +3,22 @@ import { getChild, getParent } from "../blockchain/aureon.js";
 import type { ChildOrder, ParentOrder } from "../blockchain/types.js";
 import { getConfig } from "../config/env.js";
 import {
+  listEnhancedDisputes,
+  listFounderReviews,
+  listRevisionRecords,
+  listVerificationDecisions,
+  listVerificationReports,
+} from "../db/workflowStore.js";
+import {
   getOpenTaskRecord,
   listOpenTaskRecords,
   listTaskApplicationRecords,
   withTaskStoreTransaction,
 } from "../db/taskStore.js";
+import {
+  enrichEvidenceWithTaskContext,
+  listEvidenceForChild,
+} from "./evidence.js";
 import {
   ConflictError,
   ForbiddenError,
@@ -27,6 +38,7 @@ import type {
   OpenTaskSummary,
   ProviderTaskApplication,
   TaskApplication,
+  TaskDeliverablesResponse,
 } from "./taskTypes.js";
 
 export interface CreateOpenTaskInput {
@@ -101,14 +113,23 @@ function parseTaskBudget(input: CreateOpenTaskInput): bigint {
   return budgetStroops;
 }
 
-function summarize(task: OpenTask, applications: TaskApplication[], viewer?: string | null): OpenTaskSummary {
+function summarize(
+  task: OpenTask,
+  applications: TaskApplication[],
+  viewer?: string | null,
+  includePrivateFields = false,
+): OpenTaskSummary {
+  const { parentOnchainId: _parentOnchainId, approverAddress: _approverAddress, ...publicFields } =
+    task;
+  void _parentOnchainId;
+  void _approverAddress;
   return {
-    ...task,
+    ...(includePrivateFields ? task : publicFields),
     applicationCount: applications.length,
     viewerApplication: viewer
       ? applications.find((app) => app.providerAddress === viewer) ?? null
       : null,
-  };
+  } as OpenTaskSummary;
 }
 
 function validateTaskFields(input: CreateOpenTaskInput, budgetStroops: bigint): void {
@@ -219,7 +240,7 @@ export async function createOpenTask(
   });
 
   return {
-    ...summarize(task, [], actorAddress),
+    ...summarize(task, [], actorAddress, true),
     isOwner: true,
     canApply: false,
     applications: [],
@@ -308,7 +329,7 @@ export async function getOpenTaskDetail(
   const applications = await listTaskApplicationRecords({ taskId });
   const viewer = viewerAddress ?? null;
   const isOwner = Boolean(viewer && viewer === task.founderAddress);
-  const summary = summarize(task, applications, viewer);
+  const summary = summarize(task, applications, viewer, isOwner);
   return {
     ...summary,
     isOwner,
@@ -338,7 +359,7 @@ export async function listFounderOpenTasks(
   return tasks
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .map((task) => ({
-      ...summarize(task, byTask.get(task.id) ?? [], founderAddress),
+      ...summarize(task, byTask.get(task.id) ?? [], founderAddress, true),
       isOwner: true,
       canApply: false,
       applications: byTask.get(task.id) ?? [],
@@ -715,6 +736,130 @@ export async function linkTaskChildOrder(
   });
 
   return getOpenTaskDetail(params.taskId, params.actorAddress);
+}
+
+export async function resolveTaskDeliverableTarget(
+  params: {
+    taskId: string;
+    actorAddress: string;
+    childId?: number | undefined;
+  },
+  childLoader: ChildLoader = getChild,
+): Promise<{ task: OpenTask; child: ChildOrder }> {
+  const task = await getOpenTaskRecord(params.taskId);
+  if (!task) {
+    throw new NotFoundError("Task not found.");
+  }
+  if (!task.assignedProviderAddress) {
+    throw new ConflictError(
+      "This task does not have an accepted provider yet.",
+    );
+  }
+  if (task.assignedProviderAddress !== params.actorAddress) {
+    throw new ForbiddenError(
+      "Only the provider assigned to this task may submit deliverables.",
+    );
+  }
+  if (task.status !== "assigned") {
+    throw new ConflictError(
+      task.status === "cancelled"
+        ? "Deliverables cannot be submitted for a cancelled task."
+        : task.status === "completed"
+          ? "This task is already completed."
+          : "Deliverables can only be submitted for an accepted, in-progress task.",
+    );
+  }
+  if (!task.assignedChildOnchainId) {
+    throw new ConflictError(
+      "The founder must create and link the on-chain Child Order before deliverables can be submitted.",
+    );
+  }
+  if (
+    params.childId !== undefined &&
+    params.childId !== task.assignedChildOnchainId
+  ) {
+    throw new ConflictError(
+      "Child Order does not match the Child Order linked to this task.",
+    );
+  }
+
+  const child = await childLoader(task.assignedChildOnchainId);
+  if (child.parent_id !== task.parentOnchainId) {
+    throw new ConflictError(
+      "Linked Child Order does not belong to this task's Parent Order.",
+    );
+  }
+  if (
+    child.provider !== task.assignedProviderAddress ||
+    child.provider !== params.actorAddress
+  ) {
+    throw new ForbiddenError(
+      "Only the provider assigned to this task's on-chain Child Order may submit deliverables.",
+    );
+  }
+  if (child.status === "Settled" || child.status === "Cancelled") {
+    throw new ConflictError(
+      `Child Order #${child.id} is ${child.status.toLowerCase()} and no longer accepts deliverables.`,
+    );
+  }
+
+  return { task, child };
+}
+
+export async function listTaskDeliverables(
+  taskId: string,
+  actorAddress: string,
+): Promise<TaskDeliverablesResponse> {
+  const task = await getOpenTaskRecord(taskId);
+  if (!task) {
+    throw new NotFoundError("Task not found.");
+  }
+  if (
+    actorAddress !== task.founderAddress &&
+    actorAddress !== task.assignedProviderAddress
+  ) {
+    throw new ForbiddenError(
+      "Only the task founder or assigned provider may view deliverables.",
+    );
+  }
+
+  const childId = task.assignedChildOnchainId;
+  if (childId === null) {
+    return {
+      taskId: task.id,
+      taskTitle: task.title,
+      childOnchainId: null,
+      submissions: [],
+      latestDecision: null,
+      founderReviews: [],
+      aiReports: [],
+      revisions: [],
+      disputes: [],
+    };
+  }
+
+  const [rawSubmissions, decisions, reviews, reports, revisions, disputes] =
+    await Promise.all([
+      listEvidenceForChild(childId),
+      listVerificationDecisions(childId),
+      listFounderReviews(childId),
+      listVerificationReports(childId),
+      listRevisionRecords(childId),
+      listEnhancedDisputes(childId),
+    ]);
+  const submissions = await enrichEvidenceWithTaskContext(rawSubmissions);
+
+  return {
+    taskId: task.id,
+    taskTitle: task.title,
+    childOnchainId: childId,
+    submissions,
+    latestDecision: decisions[0] ?? null,
+    founderReviews: reviews,
+    aiReports: reports,
+    revisions,
+    disputes,
+  };
 }
 
 export async function listProviderTaskApplications(

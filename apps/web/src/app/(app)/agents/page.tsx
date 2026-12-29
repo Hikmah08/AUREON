@@ -41,7 +41,7 @@ const ROLES = ["provider", "orchestrator", "approver", "validator", "external"] 
 type AgentRole = (typeof ROLES)[number];
 
 export default function AgentsPage() {
-  const { address, ensureAuth } = useWallet();
+  const { address, authToken, ensureAuth } = useWallet();
   const [registered, setRegistered] = useState<RegisteredAgent[]>([]);
   const [participants, setParticipants] = useState<OnchainParticipant[]>([]);
   const [dbAvailable, setDbAvailable] = useState(false);
@@ -94,6 +94,7 @@ export default function AgentsPage() {
         setRegistered(Array.isArray(res.registeredAgents) ? res.registeredAgents : []);
         setParticipants(Array.isArray(res.onchainParticipants) ? res.onchainParticipants : []);
         setDbAvailable(Boolean(res.databaseAvailable));
+        setError(null);
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : "Failed to load agents.");
@@ -104,7 +105,7 @@ export default function AgentsPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [authToken]);
 
   const roleCounts = useMemo(() => {
     const counts: Record<string, number> = {};

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { api, isValidTxHash, shortAddress } from "@/lib/api";
 import type { HorizonTransactionSummary, SubmittedTransactionResult } from "@/lib/types";
+import { useWallet } from "@/components/WalletProvider";
 import {
   AddressChip,
   Button,
@@ -24,6 +25,7 @@ import {
 } from "@/components/ui";
 
 export default function TransactionsPage() {
+  const { authToken } = useWallet();
   const [items, setItems] = useState<HorizonTransactionSummary[]>([]);
   const [source, setSource] = useState("");
   const [contractExplorerUrl, setContractExplorerUrl] = useState("");
@@ -61,6 +63,7 @@ export default function TransactionsPage() {
         setItems(Array.isArray(res.items) ? res.items : []);
         setSource(res.source || "");
         setContractExplorerUrl(res.contractExplorerUrl || "");
+        setError(null);
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : "Failed to load transactions.");
@@ -71,7 +74,7 @@ export default function TransactionsPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [authToken]);
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();

@@ -15,7 +15,7 @@ import type { AssetCode, OverviewMetrics } from "@/lib/types";
 type Snapshot = { overview: OverviewMetrics | null; failed: boolean };
 
 const read = (): Promise<Snapshot> =>
-  api.getOverview().then(
+  api.getPublicStats().then(
     (overview) => ({ overview, failed: false }),
     () => ({ overview: null, failed: true }),
   );

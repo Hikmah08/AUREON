@@ -395,16 +395,22 @@ export function aggregateParentTotalsByAsset(
   };
 }
 
-export async function getOverview(): Promise<OverviewMetrics> {
+export async function getOverview(ownerAddress?: string): Promise<OverviewMetrics> {
   const config = getConfig();
-  const [health, parents, rawChildren] = await Promise.all([
+  const [health, allParents, rawChildren] = await Promise.all([
     getStellarHealth(),
     listParents(),
     listChildrenRaw(),
   ]);
 
+  const parents = ownerAddress
+    ? allParents.filter((parent) => parent.owner === ownerAddress)
+    : allParents;
   const parentMap = new Map(parents.map((parent) => [parent.id, parent]));
-  const children = decorateChildrenWithParents(rawChildren, parentMap);
+  const scopedRawChildren = ownerAddress
+    ? rawChildren.filter((child) => parentMap.has(child.parent_id))
+    : rawChildren;
+  const children = decorateChildrenWithParents(scopedRawChildren, parentMap);
   const assets = aggregateParentTotalsByAsset(parents);
   // Legacy top-level fields remain USDC-denominated for backward compatibility.
   const usdcTotals = assets.USDC;

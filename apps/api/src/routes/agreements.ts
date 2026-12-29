@@ -5,6 +5,7 @@ import { listAuditEvents } from "../db/workflowStore.js";
 import { requireAuth } from "../middleware/auth.js";
 import {
   activateAgreementWithFunding,
+  assertAgreementParentIdentity,
   confirmAgreementVersion,
   createAgreement,
   getAgreement,
@@ -45,7 +46,7 @@ const createAgreementSchema = z
     childOnchainId: positiveIntIdSchema.nullable().optional(),
     ownerAddress: stellarPublicKeySchema,
     providerAddress: stellarPublicKeySchema,
-    approverAddress: stellarPublicKeySchema,
+    approverAddress: stellarPublicKeySchema.optional(),
     title: z.string().min(3).max(200),
     description: z.string().min(10).max(5000),
     deliverables: z.array(z.string().min(2).max(300)).min(1).max(30),
@@ -53,6 +54,7 @@ const createAgreementSchema = z
     budgetUsdc: z.string().optional(),
     budgetStroops: z.string().regex(/^[1-9]\d*$/).optional(),
     paymentAsset: stellarAddressSchema.optional(),
+    assetCode: z.enum(["USDC", "XLM"]).optional(),
     startDate: z.string().datetime().optional(),
     submissionDeadline: z.string().datetime(),
     reviewPeriodHours: z.coerce.number().int().min(1).max(720).optional(),
@@ -107,9 +109,25 @@ const activateBodySchema = z.object({
   anchorTxHash: txHashSchema.optional(),
 });
 
+function assertAgreementParticipant(
+  agreement: { ownerAddress: string; providerAddress: string; approverAddress: string },
+  authenticatedAddress: string,
+) {
+  if (
+    agreement.ownerAddress !== authenticatedAddress &&
+    agreement.providerAddress !== authenticatedAddress &&
+    agreement.approverAddress !== authenticatedAddress
+  ) {
+    throw new ForbiddenError(
+      "Authenticated wallet is not a participant in this agreement.",
+    );
+  }
+}
+
 export async function agreementRoutes(app: FastifyInstance) {
   app.get("/agreements", {
-    schema: { tags: ["Agreements"], summary: "List work agreements and mutual confirmation statuses" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Agreements"], summary: "List work agreements for the authenticated wallet" },
   }, async (request, reply) => {
     const query = parseOrThrow(
       z.object({
@@ -120,32 +138,45 @@ export async function agreementRoutes(app: FastifyInstance) {
       }),
       request.query,
     );
+    const authenticatedAddress = request.authUser!.sub;
     const items = await listAgreements({
       ...(query.ownerAddress ? { ownerAddress: query.ownerAddress } : {}),
       ...(query.providerAddress ? { providerAddress: query.providerAddress } : {}),
       ...(query.parentOnchainId ? { parentOnchainId: query.parentOnchainId } : {}),
       ...(query.status ? { status: query.status } : {}),
     });
-    return sendSuccess(reply, items);
+    return sendSuccess(
+      reply,
+      items.filter(
+        (agreement) =>
+          agreement.ownerAddress === authenticatedAddress ||
+          agreement.providerAddress === authenticatedAddress ||
+          agreement.approverAddress === authenticatedAddress,
+      ),
+    );
   });
 
   app.get("/agreements/child/:childId", {
-    schema: { tags: ["Agreements"], summary: "Get agreement attached to an on-chain Child Order" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Agreements"], summary: "Get agreement attached to an accessible Child Order" },
   }, async (request, reply) => {
     const { childId } = parseOrThrow(z.object({ childId: positiveIntIdSchema }), request.params);
     const agreement = await getAgreementForChild(childId);
     if (!agreement) throw new NotFoundError(`No agreement found for Child Order #${childId}.`);
+    assertAgreementParticipant(agreement, request.authUser!.sub);
     return sendSuccess(reply, agreement);
   });
 
   app.get("/agreements/:id", {
-    schema: { tags: ["Agreements"], summary: "Get agreement details, version history, and audit trail" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Agreements"], summary: "Get an accessible agreement's details, history, and audit trail" },
   }, async (request, reply) => {
     const { id } = parseOrThrow(z.object({ id: z.string().uuid() }), request.params);
     const [agreement, auditEvents] = await Promise.all([
       getAgreement(id),
       listAuditEvents("agreement", id),
     ]);
+    assertAgreementParticipant(agreement, request.authUser!.sub);
     return sendSuccess(reply, { ...agreement, auditEvents });
   });
 
@@ -173,11 +204,10 @@ export async function agreementRoutes(app: FastifyInstance) {
     // Bind the agreement to real on-chain participants so off-chain records cannot
     // squat on a child order or claim roles held by other wallets.
     const parent = await getParent(body.parentOnchainId);
-    if (parent.owner !== body.ownerAddress || parent.approver !== body.approverAddress) {
-      throw new ForbiddenError(
-        "Agreement owner and approver must match the on-chain parent owner and approver.",
-      );
-    }
+    const parentIdentity = assertAgreementParentIdentity(parent, {
+      ownerAddress: body.ownerAddress,
+      approverAddress: body.approverAddress,
+    });
     if (body.childOnchainId) {
       const child = await getChild(body.childOnchainId);
       if (child.parent_id !== body.parentOnchainId) {
@@ -196,9 +226,9 @@ export async function agreementRoutes(app: FastifyInstance) {
       {
         parentOnchainId: body.parentOnchainId,
         childOnchainId: body.childOnchainId ?? null,
-        ownerAddress: body.ownerAddress,
+        ownerAddress: parentIdentity.ownerAddress,
         providerAddress: body.providerAddress,
-        approverAddress: body.approverAddress,
+        approverAddress: parentIdentity.approverAddress,
         title: sanitizeText(body.title, 200),
         description: sanitizeText(body.description, 5000),
         deliverables: body.deliverables.map((d) => sanitizeText(d, 300)),
@@ -214,6 +244,11 @@ export async function agreementRoutes(app: FastifyInstance) {
         budgetUsdc: body.budgetUsdc,
         budgetStroops: body.budgetStroops,
         paymentAsset: body.paymentAsset,
+        assetCode: body.assetCode,
+        parentAsset: {
+          assetCode: parent.asset_code,
+          assetTokenAddress: parent.asset_token_address,
+        },
         startDate: body.startDate,
         submissionDeadline: body.submissionDeadline,
         reviewPeriodHours: body.reviewPeriodHours,
@@ -320,6 +355,7 @@ export async function agreementRoutes(app: FastifyInstance) {
     const { id } = parseOrThrow(z.object({ id: z.string().uuid() }), request.params);
     const body = parseOrThrow(activateBodySchema, request.body ?? {});
     const existing = await getAgreement(id);
+    assertAgreementParticipant(existing, request.authUser!.sub);
     const parent = await getParent(existing.parentOnchainId);
 
     if (existing.ownerAddress !== parent.owner) {

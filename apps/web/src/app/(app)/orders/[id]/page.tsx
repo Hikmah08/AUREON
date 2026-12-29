@@ -53,7 +53,7 @@ function ParentOrderDetailContent() {
   const params = useParams<{ id: string }>();
   const parentId = Number(params.id);
   const invalidParentId = !Number.isSafeInteger(parentId) || parentId <= 0;
-  const { address, connect, ensureAuth, openTxReview } = useWallet();
+  const { address, authToken, connect, ensureAuth, openTxReview } = useWallet();
 
   const [parent, setParent] = useState<ParentOrder | null>(null);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
@@ -118,7 +118,7 @@ function ParentOrderDetailContent() {
     return () => {
       active = false;
     };
-  }, [parentId, invalidParentId]);
+  }, [parentId, invalidParentId, authToken]);
 
   const isOwner = Boolean(parent && address && address === parent.owner);
   const children: ChildOrder[] = parent?.children ?? [];
@@ -173,7 +173,6 @@ function ParentOrderDetailContent() {
           ? {
               amountStroops: parent.total_budget,
               amountDisplay: formatAssetAmount(parent.total_budget_usdc, assetCode),
-              recipientAddress: parent.owner,
             }
           : action === "refund"
             ? {

@@ -20,6 +20,11 @@ import {
   saveReputationFact,
 } from "../db/workflowStore.js";
 import { requireAuth } from "../middleware/auth.js";
+import {
+  assertChildParticipant,
+  getAccessibleChildWithParent,
+  loadAccessibleOrderSet,
+} from "../services/orderAccess.js";
 import { scheduleDisputeDeadlines } from "../services/deadlines.js";
 import { recomputeDecision } from "../services/verification.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../utils/errors.js";
@@ -67,13 +72,18 @@ export async function disputeRoutes(app: FastifyInstance) {
   const config = getConfig();
 
   app.get("/disputes", {
-    schema: { tags: ["Disputes"], summary: "List on-chain and enhanced dual-verification disputes" },
-  }, async (_request, reply) => {
-    const [children, enhancedDisputes] = await Promise.all([
-      listChildren(),
+    preHandler: [requireAuth],
+    schema: { tags: ["Disputes"], summary: "List accessible on-chain and enhanced disputes" },
+  }, async (request, reply) => {
+    const [accessible, allEnhancedDisputes] = await Promise.all([
+      loadAccessibleOrderSet(request.authUser!.sub),
       listEnhancedDisputes(),
     ]);
-    const onchainDisputes = children.filter(
+    const accessibleChildIds = accessible.accessibleChildIds;
+    const enhancedDisputes = allEnhancedDisputes.filter((dispute) =>
+      accessibleChildIds.has(dispute.childOnchainId),
+    );
+    const onchainDisputes = accessible.accessibleChildren.filter(
       (c) =>
         c.status === "Disputed" ||
         c.dispute_reason !== null ||
@@ -110,23 +120,39 @@ export async function disputeRoutes(app: FastifyInstance) {
   });
 
   app.get("/disputes/enhanced", {
-    schema: { tags: ["Disputes"], summary: "List workflow dispute escalation records" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Disputes"], summary: "List accessible workflow dispute escalation records" },
   }, async (request, reply) => {
     const query = parseOrThrow(
       z.object({ childId: positiveIntIdSchema.optional() }),
       request.query,
     );
-    const records = await listEnhancedDisputes(query.childId);
+    if (query.childId) {
+      await getAccessibleChildWithParent(query.childId, request.authUser!.sub);
+      const records = await listEnhancedDisputes(query.childId);
+      return sendSuccess(reply, records);
+    }
+    const [accessible, allRecords] = await Promise.all([
+      loadAccessibleOrderSet(request.authUser!.sub),
+      listEnhancedDisputes(),
+    ]);
+    const records = allRecords.filter((record) =>
+      accessible.accessibleChildIds.has(record.childOnchainId),
+    );
     return sendSuccess(reply, records);
   });
 
   app.get("/disputes/:childId", {
-    schema: { tags: ["Disputes"], summary: "Get dispute context including agreement, verdicts, and history" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Disputes"], summary: "Get accessible dispute context including agreement, verdicts, and history" },
   }, async (request, reply) => {
     const { childId } = parseOrThrow(z.object({ childId: positiveIntIdSchema }), request.params);
-    const [child, agreement, reviews, reports, revisions, enhancedRecords, auditHistory] =
+    const { child } = await getAccessibleChildWithParent(
+      childId,
+      request.authUser!.sub,
+    );
+    const [agreement, reviews, reports, revisions, enhancedRecords, auditHistory] =
       await Promise.all([
-        getChild(childId),
         getAgreementRecordByChildId(childId),
         listFounderReviews(childId),
         listVerificationReports(childId),
@@ -197,6 +223,19 @@ export async function disputeRoutes(app: FastifyInstance) {
     const body = parseOrThrow(resolveDisputeBodySchema, request.body);
     if (request.authUser!.sub !== body.sourceAccount) {
       throw new ForbiddenError("Authenticated wallet must match the dispute resolution source.");
+    }
+
+    const { child: disputeChild, parent: disputeParent } =
+      await getAccessibleChildWithParent(childId, request.authUser!.sub);
+    const isAuthorizedResolver = config.disputeResolvers.includes(
+      request.authUser!.sub,
+    );
+    if (!isAuthorizedResolver) {
+      assertChildParticipant(
+        disputeChild,
+        disputeParent,
+        request.authUser!.sub,
+      );
     }
 
     const agreement = await getAgreementRecordByChildId(childId);
@@ -295,6 +334,8 @@ export async function disputeRoutes(app: FastifyInstance) {
       throw new ForbiddenError(
         "Connected wallet is not on the authorized DISPUTE_RESOLVER_ADDRESSES allowlist.",
       );
+    } else if (config.disputeResolvers.length === 0) {
+      await getAccessibleChildWithParent(childId, actor);
     }
 
     const now = new Date().toISOString();

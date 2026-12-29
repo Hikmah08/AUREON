@@ -18,6 +18,7 @@ import {
   shortAddress,
 } from "@/lib/api";
 import type { McpTool } from "@/lib/types";
+import { useWallet } from "@/components/WalletProvider";
 import {
   Button,
   CodeBlock,
@@ -53,6 +54,7 @@ const TOOL_ARG_DEFAULTS: Record<string, Record<string, unknown>> = {
 };
 
 export default function InteroperabilityPage() {
+  const { authToken } = useWallet();
   const [tools, setTools] = useState<McpTool[]>([]);
   const [policy, setPolicy] = useState("");
   const [version, setVersion] = useState("");
@@ -95,6 +97,7 @@ export default function InteroperabilityPage() {
         setVersion(mcp.version || "");
         setA2aCard(a2a.agentCard ?? null);
         setTasks(Array.isArray(a2a.tasks) ? (a2a.tasks as A2ATask[]) : []);
+        setError(null);
         if (list.length > 0) {
           const preferred = list.find((t) => t.name === "check_budget") ?? list[0]!;
           setSelectedTool(preferred.name);
@@ -110,7 +113,7 @@ export default function InteroperabilityPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [authToken]);
 
   const activeTool = useMemo(
     () => tools.find((t) => t.name === selectedTool) ?? null,

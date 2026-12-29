@@ -838,7 +838,7 @@ async function installApiMocks(
     }
 
     /* ---------------- Overview / parents / children ---------------- */
-    if (path === "/api/overview") {
+    if (path === "/api/overview" || path === "/api/stats") {
       return ok(route, OVERVIEW);
     }
     if (path === "/api/parents" && method === "GET") {
@@ -1147,6 +1147,20 @@ async function installApiMocks(
         createdAt: new Date().toISOString(),
         explorerUrl: `https://stellar.expert/explorer/testnet/tx/${"ab".repeat(32)}`,
       });
+    }
+    if (path === "/api/transactions/asset-intent" && method === "POST") {
+      return ok(
+        route,
+        {
+          assetCode: json?.assetCode ?? "USDC",
+          assetTokenAddress: json?.assetTokenAddress ?? USDC_ID,
+          nonce: "b".repeat(48),
+          expiresAt: future,
+          message: "AUREON Parent Asset Intent v1",
+          challengeXdr: "MOCK_ASSET_INTENT_CHALLENGE_XDR",
+        },
+        201,
+      );
     }
     if (path.startsWith("/api/transactions/") && method === "GET") {
       const hash = path.split("/")[3] ?? TX_HASH;
@@ -1541,7 +1555,7 @@ test.describe("Landing page", () => {
     await installApiMocks(page);
     let attempts = 0;
     await page.route(
-      (url) => url.pathname === "/api/overview",
+      (url) => url.pathname === "/api/stats",
       async (route) => {
         attempts += 1;
         if (attempts === 1) {
@@ -1576,12 +1590,11 @@ test.describe("Dashboard", () => {
 
   test("renders an error banner with working retry", async ({ page }) => {
     await installApiMocks(page);
-    let failOnce = true;
+    let shouldFail = true;
     await page.route(
       (url) => url.pathname === "/api/overview",
       async (route) => {
-        if (failOnce) {
-          failOnce = false;
+        if (shouldFail) {
           return fail(route, 502, "RPC_DOWN", "Stellar RPC unreachable");
         }
         return ok(route, OVERVIEW);
@@ -1589,6 +1602,7 @@ test.describe("Dashboard", () => {
     );
     await page.goto("/dashboard");
     await expect(page.getByText("Stellar RPC unreachable")).toBeVisible();
+    shouldFail = false;
     await page.getByRole("button", { name: "Retry" }).click();
     await expect(page.getByText("Total Funded Escrow")).toBeVisible();
   });
@@ -1639,10 +1653,20 @@ test.describe("Parent orders & wallet authentication", () => {
       approver: APPROVER,
       totalBudgetUsdc: "20",
     });
+    expect(submit?.auth).toBe(`Bearer ${MOCK_TOKEN}`);
     expect(submit?.json).toMatchObject({
       operation: "create_parent",
       signedXdr: "MOCK_SIGNED_XDR",
       senderAddress: OWNER,
+      assetCode: "USDC",
+      assetTokenAddress: USDC_ID,
+      assetIntent: {
+        nonce: "b".repeat(48),
+        signature: "MOCK_SIGNATURE_BASE64",
+      },
+    });
+    expect(findRequest(requests, "POST", "/api/transactions/asset-intent")?.json).toMatchObject({
+      signedXdr: "MOCK_SIGNED_XDR",
       assetCode: "USDC",
       assetTokenAddress: USDC_ID,
     });
@@ -1677,10 +1701,15 @@ test.describe("Parent orders & wallet authentication", () => {
       assetTokenAddress: XLM_ID,
     });
     const submit = findRequest(requests, "POST", "/api/transactions/submit");
+    expect(submit?.auth).toBe(`Bearer ${MOCK_TOKEN}`);
     expect(submit?.json).toMatchObject({
       operation: "create_parent",
       assetCode: "XLM",
       assetTokenAddress: XLM_ID,
+      assetIntent: {
+        nonce: "b".repeat(48),
+        signature: "MOCK_SIGNATURE_BASE64",
+      },
     });
   });
 
@@ -2093,8 +2122,8 @@ test.describe("Provider Desk", () => {
     expect(submit?.json).toMatchObject({
       operation: "raise_dispute",
       childId: 4,
-      disputeId: DISPUTE_ID,
     });
+    expect(submit?.auth).toBe(`Bearer ${MOCK_TOKEN}`);
   });
 });
 
@@ -2882,6 +2911,62 @@ test.describe("Dashboard Testnet funds", () => {
 });
 
 test.describe("Explore Tasks", () => {
+  test("loads public listings without auth and fetches parent orders only after sign-in", async ({
+    page,
+  }) => {
+    const eligibleParent = {
+      ...PARENT_ACTIVE_UNFUNDED,
+      owner: OWNER,
+      funded_amount: "200000000",
+      funded_amount_usdc: "20.00",
+      asset_code: "USDC",
+      asset_token_address: USDC_ID,
+      token_address: USDC_ID,
+    };
+    const parentRequests: Array<string | null> = [];
+    await installFreighterMock(page, { address: OWNER });
+    await installApiMocks(page);
+    await page.route(
+      (url) => url.pathname === "/api/parents",
+      (route) => {
+        const auth = route.request().headers()["authorization"] ?? null;
+        parentRequests.push(auth);
+        if (auth !== `Bearer ${MOCK_TOKEN}`) {
+          return fail(route, 401, "UNAUTHORIZED", "Authentication required.");
+        }
+        return ok(route, [eligibleParent]);
+      },
+    );
+
+    await page.goto("/tasks");
+    await expect(page.getByRole("heading", { name: "Explore Tasks" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Market research verification report" }),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Data pipeline audit" })).toBeVisible();
+    await expect(page.getByText("Failed to load open tasks.")).toHaveCount(0);
+    expect(parentRequests).toHaveLength(0);
+
+    await page.getByRole("button", { name: "View details" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Market research verification report" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("Parent Order #undefined")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Close dialog" }).click();
+
+    await connectWallet(page);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByText("Session active")).toBeVisible();
+    await expect.poll(() => parentRequests.length).toBeGreaterThan(0);
+    expect(parentRequests.every((auth) => auth === `Bearer ${MOCK_TOKEN}`)).toBe(true);
+
+    await page.getByRole("button", { name: "Publish Task" }).click();
+    const publishDialog = page.getByRole("dialog", { name: "Publish an open task" });
+    await expect(publishDialog).toBeVisible();
+    await expect(
+      publishDialog.getByRole("option", { name: /Parent #2 - 20\.00 USDC available/ }),
+    ).toBeAttached();
+  });
+
   test("lists open tasks from other founders, filters, hides own tasks and opens details", async ({
     page,
   }) => {
@@ -3011,5 +3096,225 @@ test.describe("Explore Tasks", () => {
       "/api/tasks/11111111-1111-4111-8111-111111111111/applications/44444444-4444-4444-8444-444444444444/accept",
     );
     expect(acceptCall?.auth).toBe(`Bearer ${MOCK_TOKEN}`);
+  });
+
+  test("lets only the accepted provider submit a deliverable and see founder feedback", async ({
+    page,
+  }) => {
+    const taskId = TASK_OTHER.id;
+    const acceptedTask = {
+      ...TASK_OTHER,
+      status: "assigned" as const,
+      assignedProviderAddress: PROVIDER_A,
+      assignedChildOnchainId: 8,
+      isOwner: false,
+      canApply: false,
+      viewerApplication: {
+        ...TASK_APPLICATION,
+        taskId,
+        providerAddress: PROVIDER_A,
+        status: "accepted" as const,
+      },
+    };
+    const submission = {
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      child_onchain_id: 8,
+      task_id: taskId,
+      task_title: TASK_OTHER.title,
+      submitted_by: PROVIDER_A,
+      version: 1,
+      title: "research-notes.json",
+      description: "Research notes with primary source references.",
+      evidence_links: ["https://example.org/source"],
+      original_filename: "research-notes.json",
+      storage_key: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.json",
+      mime_type: "application/json",
+      file_size_bytes: 120,
+      sha256_hash: "ab".repeat(32),
+      onchain_recorded: false,
+      onchain_tx_hash: null,
+      review_status: "submitted",
+      created_at: new Date().toISOString(),
+      disclaimer: "A blockchain hash proves the recorded bytes, not the truth of the content.",
+    };
+    const deliverables = {
+      taskId,
+      taskTitle: TASK_OTHER.title,
+      childOnchainId: 8,
+      submissions: [submission],
+      latestDecision: null,
+      founderReviews: [
+        {
+          id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          childOnchainId: 8,
+          submissionVersion: 1,
+          approverAddress: APPROVER,
+          verdict: "REJECTED" as const,
+          reason: "Please add one more primary source.",
+          unmetCriteria: ["sources"],
+          evidenceRefs: [],
+          isReassessment: false,
+          supersedesReviewId: null,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      aiReports: [],
+      revisions: [],
+      disputes: [],
+    };
+    const { requests } = await installApiMocks(page);
+    await installFreighterMock(page, { address: PROVIDER_A });
+    await page.route(
+      (url) => url.pathname === `/api/tasks/${taskId}`,
+      (route) => ok(route, acceptedTask),
+    );
+    await page.route(
+      (url) => url.pathname === `/api/tasks/${taskId}/deliverables`,
+      async (route) => {
+        const request = route.request();
+        requests.push({
+          method: request.method(),
+          path: new URL(request.url()).pathname,
+          query: new URL(request.url()).search,
+          auth: request.headers()["authorization"] ?? null,
+          json: null,
+          raw: request.postData(),
+        });
+        if (route.request().method() === "POST") {
+          return ok(route, submission, 201);
+        }
+        return ok(route, deliverables);
+      },
+    );
+
+    await page.goto("/tasks");
+    await connectWallet(page);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByText("Session active")).toBeVisible();
+    const card = page.locator("article").filter({ hasText: TASK_OTHER.title });
+    await card.getByRole("button", { name: "View details" }).click();
+    const dialog = page.getByRole("dialog", { name: TASK_OTHER.title });
+    await expect(dialog.getByRole("button", { name: "Submit Deliverables" })).toBeVisible();
+    await expect(dialog.getByText("Please add one more primary source.")).toBeVisible();
+    await dialog
+      .locator("#task-deliverable-description")
+      .fill("Research notes with primary source references.");
+    await dialog
+      .getByLabel("Evidence links (one per line)")
+      .fill("https://example.org/source");
+    await dialog.getByRole("button", { name: "Submit Deliverables" }).click();
+
+    await expect(dialog.getByText(/Deliverable v1 saved/)).toBeVisible();
+    await expect(dialog.getByText(/^SHA-256 [0-9a-f]/i)).toBeVisible();
+    const submitted = findRequest(
+      requests,
+      "POST",
+      `/api/tasks/${taskId}/deliverables`,
+    );
+    expect(submitted?.auth).toBe(`Bearer ${MOCK_TOKEN}`);
+  });
+});
+
+test.describe("Account privacy and wallet state", () => {
+  test("clears cached parent orders when the wallet disconnects", async ({ page }) => {
+    await installFreighterMock(page, { address: OWNER });
+    await installApiMocks(page);
+    await page.route(
+      (url) => url.pathname === "/api/parents",
+      (route) => {
+        if (route.request().headers()["authorization"] !== `Bearer ${MOCK_TOKEN}`) {
+          return fail(route, 401, "UNAUTHORIZED", "Authentication required.");
+        }
+        return ok(route, [PARENT_2]);
+      },
+    );
+
+    await page.goto("/orders");
+    await connectWallet(page);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByText("Session active")).toBeVisible();
+    await expect(page.getByText("#2", { exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "Disconnect wallet" }).click();
+    await expect(page.getByRole("button", { name: "Connect Wallet" })).toBeVisible();
+    await expect(page.getByText("#2", { exact: true })).toHaveCount(0);
+  });
+
+  test("scopes dashboard metrics to the authenticated account across wallet switches", async ({
+    page,
+  }) => {
+    await installFreighterMock(page, { address: OWNER });
+    await installBrowserWalletMock(page, "hana", { address: PROVIDER_B });
+    await installApiMocks(page);
+    const future = new Date(Date.now() + 86_400_000).toISOString();
+
+    await page.route(
+      (url) => url.pathname === "/api/auth/verify",
+      async (route) => {
+        const body = JSON.parse(route.request().postData() ?? "{}") as {
+          walletAddress?: string;
+        };
+        const wallet = body.walletAddress ?? OWNER;
+        return ok(route, {
+          token: `token-${wallet}`,
+          expiresAt: future,
+          walletAddress: wallet,
+        });
+      },
+    );
+    await page.route(
+      (url) => url.pathname === "/api/overview",
+      (route) => {
+        const auth = route.request().headers()["authorization"];
+        if (auth === `Bearer token-${OWNER}`) {
+          return ok(route, {
+            ...OVERVIEW,
+            totalFundedStroops: "110000000",
+            totalFundedUsdc: "11.00",
+          });
+        }
+        if (auth === `Bearer token-${PROVIDER_B}`) {
+          return ok(route, {
+            ...OVERVIEW,
+            parentCount: 0,
+            childCount: 0,
+            totalBudgetStroops: "0",
+            totalFundedStroops: "0",
+            totalSettledStroops: "0",
+            totalRefundedStroops: "0",
+            totalEscrowRemainingStroops: "0",
+            totalBudgetUsdc: "0.00",
+            totalFundedUsdc: "0.00",
+            totalSettledUsdc: "0.00",
+            totalRefundedUsdc: "0.00",
+            totalEscrowRemainingUsdc: "0.00",
+            disputesRequiringAttention: [],
+            recentParents: [],
+            recentChildren: [],
+          });
+        }
+        return fail(route, 401, "UNAUTHORIZED", "Authentication required.");
+      },
+    );
+
+    await page.goto("/dashboard");
+    await expect(page.getByText("11.00 USDC")).toHaveCount(0);
+
+    await connectWallet(page);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByText("Session active")).toBeVisible();
+    await expect(page.getByText("11.00 USDC").first()).toBeVisible();
+
+    await page.getByRole("button", { name: "Switch wallet" }).click();
+    const picker = page.getByRole("dialog", { name: "Connect a Stellar wallet" });
+    await picker.getByRole("button", { name: "Connect with Hana Wallet" }).click();
+    await expect(picker).toBeHidden();
+    await expect(page.getByText("Session active")).toHaveCount(0);
+    await expect(page.getByText("11.00 USDC")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByText("Session active")).toBeVisible();
+    await expect(page.getByText("0.00 USDC").first()).toBeVisible();
+    await expect(page.getByText("11.00 USDC")).toHaveCount(0);
   });
 });

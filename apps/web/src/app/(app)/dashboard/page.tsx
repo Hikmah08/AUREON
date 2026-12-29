@@ -38,6 +38,7 @@ import {
 } from "@/components/ui";
 import { FundFlowChart } from "@/components/FundFlowChart";
 import { TestnetFunds } from "@/components/TestnetFunds";
+import { useWallet } from "@/components/WalletProvider";
 import { BarChart, LineChart, SplitBar } from "@/components/charts";
 
 const DAY_MS = 86_400_000;
@@ -104,6 +105,7 @@ const percentOf = (part: string, whole: string) =>
   Number(whole) > 0 ? `${Math.round((Number(part) / Number(whole)) * 100)}% of funded` : undefined;
 
 export default function DashboardPage() {
+  const { authToken } = useWallet();
   const [series, setSeries] = useState<Series>("transactions");
   const [days, setDays] = useState(14);
   const [data, setData] = useState<OverviewMetrics | null>(null);
@@ -118,7 +120,7 @@ export default function DashboardPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const overview = await api.getOverview();
+      const overview = await api.getOverview({ fresh: true });
       setData(overview);
       setError(null);
     } catch (err) {
@@ -132,7 +134,7 @@ export default function DashboardPage() {
     const [ver, dl, tx] = await Promise.allSettled([
       api.getVerificationStatus(),
       api.getDeadlines(),
-      api.listTransactions(100),
+      api.listTransactions(100, { fresh: true }),
     ]);
     if (ver.status === "fulfilled") setDecisions(ver.value.decisions);
     if (dl.status === "fulfilled") setDeadlines(dl.value.events);
@@ -176,7 +178,7 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [authToken]);
 
   const handleRefresh = () => {
     void load();

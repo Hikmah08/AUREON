@@ -1,0 +1,2 @@
+-- Intentionally retain RLS and revoked Data API privileges on rollback.
+-- Reverting this hardening would re-expose account-scoped data.

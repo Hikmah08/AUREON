@@ -19,7 +19,9 @@ npx --prefix apps/web playwright test --ui
 npm --prefix apps/api run test:live
 ```
 
-## Covered Journeys (`apps/web/e2e/aureon.spec.ts` — 9 passing tests)
+## Covered Journeys (`apps/web/e2e/aureon.spec.ts`)
+The current Playwright suite contains 51 deterministic browser journeys covering
+the protocol dashboards and workflows below.
 1. Overview dashboard loading & real stroops/USDC rendering (zero mock drift).
 2. Navigation across Parent Orders, Parent #2 detail view, and Child Orders.
 3. Versioned Agreements display, mutual confirmation status, version count & SHA-256 display.

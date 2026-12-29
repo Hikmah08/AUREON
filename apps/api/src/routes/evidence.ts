@@ -3,17 +3,28 @@ import { z } from "zod";
 import { getChild, getParent } from "../blockchain/aureon.js";
 import { getConfig } from "../config/env.js";
 import { scheduleReviewDeadline } from "../services/deadlines.js";
+import { submitTaskDeliverable } from "../services/deliverables.js";
 import {
   ALLOWED_EVIDENCE_MIME_TYPES,
+  enrichEvidenceWithTaskContext,
   getEvidenceById,
   listEvidenceForChild,
+  parseEvidenceLinksField,
   readEvidenceFile,
   saveEvidence,
   verifyEvidenceIntegrity,
 } from "../services/evidence.js";
 import { ForbiddenError, UnauthorizedError, ValidationError } from "../utils/errors.js";
 import { requireAuth } from "../middleware/auth.js";
+import {
+  getAccessibleChildWithParent,
+  loadAccessibleOrderSet,
+} from "../services/orderAccess.js";
 import { sendSuccess } from "../utils/response.js";
+import {
+  optionalStringField,
+  parseEvidenceUpload,
+} from "../utils/evidenceUpload.js";
 import { parseOrThrow, positiveIntIdSchema, stellarAddressSchema } from "../utils/validation.js";
 
 async function requireEvidenceParticipant(
@@ -42,12 +53,6 @@ async function requireChildEvidenceParticipant(
   }
 }
 
-function requireEvidenceReadAuth(authUserAddress?: string) {
-  if (getConfig().EVIDENCE_REQUIRE_AUTH && !authUserAddress) {
-    throw new UnauthorizedError("Authentication is required to access evidence.");
-  }
-}
-
 export function assertEvidenceSubmitter(
   childProvider: string,
   submittedBy: string,
@@ -62,22 +67,32 @@ export function assertEvidenceSubmitter(
 
 export async function evidenceRoutes(app: FastifyInstance) {
   app.get("/evidence", {
-    schema: { tags: ["Evidence"], summary: "List off-chain evidence metadata records" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Evidence"], summary: "List off-chain evidence metadata records for the authenticated account" },
   }, async (request, reply) => {
-    requireEvidenceReadAuth(request.authUser?.sub);
     const query = parseOrThrow(
       z.object({ childId: positiveIntIdSchema.optional() }),
       request.query,
     );
-    if (getConfig().EVIDENCE_REQUIRE_AUTH) {
-      if (!query.childId) {
-        throw new ValidationError(
-          "childId is required when protected evidence access is enabled.",
-        );
-      }
-      await requireChildEvidenceParticipant(query.childId, request.authUser!.sub);
+    if (query.childId) {
+      await getAccessibleChildWithParent(query.childId, request.authUser!.sub);
+      const records = await enrichEvidenceWithTaskContext(
+        await listEvidenceForChild(query.childId),
+      );
+      return sendSuccess(reply, {
+        records,
+        allowedMimeTypes: Array.from(ALLOWED_EVIDENCE_MIME_TYPES),
+      });
     }
-    const records = await listEvidenceForChild(query.childId);
+    const [accessible, allRecords] = await Promise.all([
+      loadAccessibleOrderSet(request.authUser!.sub),
+      listEvidenceForChild(),
+    ]);
+    const records = await enrichEvidenceWithTaskContext(
+      allRecords.filter((record) =>
+        accessible.accessibleChildIds.has(record.child_onchain_id),
+      ),
+    );
     return sendSuccess(reply, {
       records,
       allowedMimeTypes: Array.from(ALLOWED_EVIDENCE_MIME_TYPES),
@@ -85,17 +100,16 @@ export async function evidenceRoutes(app: FastifyInstance) {
   });
 
   app.get("/evidence/child/:childId", {
-    schema: { tags: ["Evidence"], summary: "List evidence versions for a specific child order" },
+    preHandler: [requireAuth],
+    schema: { tags: ["Evidence"], summary: "List evidence versions for an accessible child order" },
   }, async (request, reply) => {
-    requireEvidenceReadAuth(request.authUser?.sub);
     const { childId } = parseOrThrow(z.object({ childId: positiveIntIdSchema }), request.params);
-    if (request.authUser) {
-      await requireChildEvidenceParticipant(childId, request.authUser.sub);
-    }
-    const [records, child] = await Promise.all([
+    await getAccessibleChildWithParent(childId, request.authUser!.sub);
+    const [rawRecords, child] = await Promise.all([
       listEvidenceForChild(childId),
       getChild(childId),
     ]);
+    const records = await enrichEvidenceWithTaskContext(rawRecords);
 
     return sendSuccess(reply, {
       childId,
@@ -134,30 +148,82 @@ export async function evidenceRoutes(app: FastifyInstance) {
     preHandler: [requireAuth],
     schema: { tags: ["Evidence"], summary: "Upload off-chain evidence deliverable and compute SHA-256" },
   }, async (request, reply) => {
-    const file = await request.file();
-    if (!file) {
-      throw new ValidationError("Multipart file upload field is required.");
-    }
-
-    const fields = file.fields as Record<string, { value?: string } | undefined>;
-    const childId = parseOrThrow(positiveIntIdSchema, fields.childId?.value, "Invalid childId");
+    const { fields, file } = await parseEvidenceUpload(request);
+    const taskId = optionalStringField(fields.taskId);
     const submittedBy = parseOrThrow(
       stellarAddressSchema,
-      fields.submittedBy?.value ?? request.authUser?.sub,
+      fields.submittedBy ?? request.authUser?.sub,
       "Invalid submittedBy wallet address",
     );
     if (getConfig().EVIDENCE_REQUIRE_AUTH && !request.authUser) {
       throw new UnauthorizedError("Authentication is required to upload evidence.");
     }
+    const agreementVersionRaw =
+      typeof fields.agreementVersion === "string" ||
+      typeof fields.agreementVersion === "number"
+        ? Number(fields.agreementVersion)
+        : null;
+    const agreementVersion =
+      agreementVersionRaw &&
+      Number.isInteger(agreementVersionRaw) &&
+      agreementVersionRaw > 0
+        ? agreementVersionRaw
+        : null;
+    const evidenceLinks =
+      fields.evidenceLinks !== undefined
+        ? parseEvidenceLinksField(fields.evidenceLinks)
+        : [];
+
+    if (taskId) {
+      const parsedTaskId = parseOrThrow(
+        z.object({ taskId: z.string().uuid() }),
+        { taskId },
+      ).taskId;
+      const childIdRaw = optionalStringField(
+        typeof fields.childId === "number" || typeof fields.childId === "string"
+          ? String(fields.childId)
+          : undefined,
+      );
+      const childId = childIdRaw
+        ? parseOrThrow(positiveIntIdSchema, childIdRaw, "Invalid childId")
+        : undefined;
+      const record = await submitTaskDeliverable({
+        taskId: parsedTaskId,
+        actorAddress: request.authUser!.sub,
+        submittedBy,
+        ...(childId !== undefined ? { childId } : {}),
+        ...(optionalStringField(fields.title) !== undefined
+          ? { title: optionalStringField(fields.title) as string }
+          : {}),
+        ...(optionalStringField(fields.description) !== undefined
+          ? { description: optionalStringField(fields.description) as string }
+          : {}),
+        evidenceLinks,
+        file,
+        agreementVersion,
+      });
+      await scheduleReviewDeadline({
+        childOnchainId: record.child_onchain_id,
+        submissionVersion: record.version,
+        submittedAt: record.created_at,
+      }).catch((error) => {
+        request.log.error(
+          { err: error, childId: record.child_onchain_id, taskId: parsedTaskId },
+          "Failed to schedule review deadline",
+        );
+      });
+      const [enriched] = await enrichEvidenceWithTaskContext([record]);
+      return sendSuccess(reply, enriched ?? record, { statusCode: 201 });
+    }
+
+    if (!file) {
+      throw new ValidationError("Multipart file upload field is required.");
+    }
+    const childId = parseOrThrow(positiveIntIdSchema, fields.childId, "Invalid childId");
     const child = await getChild(childId);
     assertEvidenceSubmitter(child.provider, submittedBy, request.authUser!.sub);
-    const title = fields.title?.value || file.filename;
-    const description = fields.description?.value ?? null;
-
-    const buffer = await file.toBuffer();
-    const agreementVersion = fields.agreementVersion?.value
-      ? Number(fields.agreementVersion.value)
-      : null;
+    const title = optionalStringField(fields.title) ?? file.filename;
+    const description = optionalStringField(fields.description) ?? null;
 
     const record = await saveEvidence({
       childOnchainId: childId,
@@ -165,12 +231,10 @@ export async function evidenceRoutes(app: FastifyInstance) {
       title,
       description,
       originalFilename: file.filename,
-      mimeType: file.mimetype,
-      buffer,
-      agreementVersion:
-        agreementVersion && Number.isInteger(agreementVersion) && agreementVersion > 0
-          ? agreementVersion
-          : null,
+      mimeType: file.mimeType,
+      buffer: file.buffer,
+      agreementVersion,
+      evidenceLinks,
     });
 
     await scheduleReviewDeadline({
@@ -180,39 +244,37 @@ export async function evidenceRoutes(app: FastifyInstance) {
     }).catch((error) => {
       request.log.error({ err: error, childId }, "Failed to schedule review deadline");
     });
+    const [enriched] = await enrichEvidenceWithTaskContext([record]);
 
-    return sendSuccess(reply, record, { statusCode: 201 });
+    return sendSuccess(reply, enriched ?? record, { statusCode: 201 });
   });
 
   app.get("/evidence/:id", {
+    preHandler: [requireAuth],
     schema: { tags: ["Evidence"], summary: "Get evidence metadata by ID" },
   }, async (request, reply) => {
-    requireEvidenceReadAuth(request.authUser?.sub);
     const { id } = parseOrThrow(z.object({ id: z.string().uuid() }), request.params);
     const record = await getEvidenceById(id);
-    if (request.authUser) {
-      await requireEvidenceParticipant(
-        record.child_onchain_id,
-        record.submitted_by,
-        request.authUser.sub,
-      );
-    }
-    return sendSuccess(reply, record);
+    await requireEvidenceParticipant(
+      record.child_onchain_id,
+      record.submitted_by,
+      request.authUser!.sub,
+    );
+    const [enriched] = await enrichEvidenceWithTaskContext([record]);
+    return sendSuccess(reply, enriched ?? record);
   });
 
   app.get("/evidence/:id/download", {
+    preHandler: [requireAuth],
     schema: { tags: ["Evidence"], summary: "Download stored off-chain evidence file" },
   }, async (request, reply) => {
-    requireEvidenceReadAuth(request.authUser?.sub);
     const { id } = parseOrThrow(z.object({ id: z.string().uuid() }), request.params);
     const { record, buffer } = await readEvidenceFile(id);
-    if (request.authUser) {
-      await requireEvidenceParticipant(
-        record.child_onchain_id,
-        record.submitted_by,
-        request.authUser.sub,
-      );
-    }
+    await requireEvidenceParticipant(
+      record.child_onchain_id,
+      record.submitted_by,
+      request.authUser!.sub,
+    );
     return reply
       .header("Content-Type", record.mime_type)
       .header(
@@ -224,18 +286,16 @@ export async function evidenceRoutes(app: FastifyInstance) {
   });
 
   app.post("/evidence/:id/verify", {
+    preHandler: [requireAuth],
     schema: { tags: ["Evidence"], summary: "Recompute SHA-256 hash and compare against on-chain record" },
   }, async (request, reply) => {
-    requireEvidenceReadAuth(request.authUser?.sub);
     const { id } = parseOrThrow(z.object({ id: z.string().uuid() }), request.params);
     const record = await getEvidenceById(id);
-    if (request.authUser) {
-      await requireEvidenceParticipant(
-        record.child_onchain_id,
-        record.submitted_by,
-        request.authUser.sub,
-      );
-    }
+    await requireEvidenceParticipant(
+      record.child_onchain_id,
+      record.submitted_by,
+      request.authUser!.sub,
+    );
     const child = await getChild(record.child_onchain_id).catch(() => null);
     const verification = await verifyEvidenceIntegrity(id, child?.evidence_hash ?? null);
     return sendSuccess(reply, verification);

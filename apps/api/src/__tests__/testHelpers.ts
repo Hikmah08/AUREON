@@ -22,7 +22,13 @@ export async function cleanupTestFixtures(params: {
   childIds?: number[];
   walletAddresses?: string[];
 }): Promise<void> {
-  if (!(await canUsePostgres())) return;
+  try {
+    if (!(await canUsePostgres())) return;
+  } catch {
+    // Test cleanup must not turn a missing PostgreSQL service into a new
+    // test failure. Production workflowStore paths still fail closed.
+    return;
+  }
 
   const childIds = params.childIds ?? [];
   const agreementIds = params.agreementIds ?? [];

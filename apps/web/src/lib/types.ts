@@ -130,6 +130,15 @@ export interface PreparedTransaction {
   disputeEvidenceRefs?: string[];
 }
 
+export interface ParentAssetIntentChallenge {
+  assetCode: AssetCode;
+  assetTokenAddress: string;
+  nonce: string;
+  expiresAt: string;
+  message: string;
+  challengeXdr: string;
+}
+
 export interface SubmittedTransactionResult {
   hash: string;
   status: "PENDING" | "SUCCESS" | "FAILED" | "NOT_FOUND" | "ERROR";
@@ -146,10 +155,13 @@ export interface SubmittedTransactionResult {
 export interface EvidenceRecord {
   id: string;
   child_onchain_id: number;
+  task_id?: string | null;
+  task_title?: string | null;
   submitted_by: string;
   version: number;
   title: string;
   description: string | null;
+  evidence_links?: string[];
   original_filename: string;
   storage_key: string;
   mime_type: string;
@@ -160,6 +172,18 @@ export interface EvidenceRecord {
   review_status: string;
   created_at: string;
   disclaimer: string;
+}
+
+export interface TaskDeliverablesResponse {
+  taskId: string;
+  taskTitle: string;
+  childOnchainId: number | null;
+  submissions: EvidenceRecord[];
+  latestDecision: VerificationDecisionRecord | null;
+  founderReviews: FounderReviewRecord[];
+  aiReports: AiVerificationReport[];
+  revisions: RevisionRecord[];
+  disputes: EnhancedDisputeRecord[];
 }
 
 export interface OnchainParticipant {
@@ -315,9 +339,9 @@ export interface TaskApplication {
 
 export interface OpenTaskSummary {
   id: string;
-  parentOnchainId: number;
+  parentOnchainId?: number;
   founderAddress: string;
-  approverAddress: string;
+  approverAddress?: string;
   title: string;
   description: string;
   deliverables: string[];
