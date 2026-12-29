@@ -31,7 +31,18 @@ The codebase includes multi-asset workflow support for **USDC** and **XLM**. The
 
 Judges can open the Contract V1 link in Stellar Expert to inspect the deployed contract and its Testnet activity. The optional `npm --prefix apps/api run test:live` command performs read-only checks against configured Testnet RPC and known existing test records; it submits no transactions and depends on that test state remaining available.
 
-The repository contains no verified Stellar Testnet transaction hash or transaction-level record to cite. Transaction-level examples still need to be supplied; the contract explorer link and `test:live` check provide contract/state inspection, not transaction references.
+### Verified Stellar Testnet Activity
+
+Deployed Contract V1: [`CDKCNHEUSOG7FRRNDDS2KFS7XII3CN4ESPGVUE4E2DX46NUKQMTTYKEH`](https://stellar.expert/explorer/testnet/contract/CDKCNHEUSOG7FRRNDDS2KFS7XII3CN4ESPGVUE4E2DX46NUKQMTTYKEH). The following representative transactions are successful Stellar Testnet records:
+
+- Parent Order creation: [create_parent — 2026-12-28](https://stellar.expert/explorer/testnet/tx/aead8ab6a7bfa355f65f9f513d1de2fd7e207ef61b2491f8516035a4fe6a711d)
+- Parent funding: [fund_parent — 2026-12-28](https://stellar.expert/explorer/testnet/tx/4dd3e32962584dbeda11227441846c743ee94dbfd425cc520e69cf8abf637902)
+- Child Order creation: [create_child — 2026-12-28](https://stellar.expert/explorer/testnet/tx/3b8daff2987448165266be4ca7c5fe4588644d8f0683b546d2a26edf99e7bd05)
+- Work acceptance: [accept_work — 2026-12-15](https://stellar.expert/explorer/testnet/tx/0f559d2f8a72fff8e40e2bc9205a59cb500b799a48a7b9119a95c23da6e577bc)
+- Dispute resolution: [resolve_dispute — 2026-12-15](https://stellar.expert/explorer/testnet/tx/8112b3cf94555a9af227ec4d42db65093b6049daea4d8387f5ef22394c146017)
+- Settlement: [settle_child — 2026-12-15](https://stellar.expert/explorer/testnet/tx/e0d0394f56398b3c52146a8074cc1e807f0a7b4a1a564ec51f8e7324711b25ef)
+
+The 31 indexed records were checked against Testnet Horizon; 30 contract calls were decoded and matched to this deployed contract. These successful transactions demonstrate on-chain activity, not that every UI workflow has been tested or that dual founder-and-AI verification is enforced on-chain. The full inventory is in [docs/TESTNET_TRANSACTION_EVIDENCE.md](docs/TESTNET_TRANSACTION_EVIDENCE.md). No Mainnet deployment, production-value settlement, or trustless AI verification is claimed.
 
 ## Implemented, prototype, and limitations
 

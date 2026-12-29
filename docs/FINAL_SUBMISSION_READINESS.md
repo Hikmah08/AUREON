@@ -25,10 +25,17 @@ AUREON is suitable for a hackathon submission when the preserved-V1 contract lim
 | Live Stellar RPC | Passed: RPC reachable and deployed contract counters readable |
 | Live metadata/read check | Initial check blocked by unavailable PostgreSQL; superseded by December 29 production verification and API health reporting `database.connected: true` |
 | PostgreSQL integration | Earlier unavailable-database checks superseded by December 29 production database verification and successful API test run |
+| Testnet transaction evidence | 31 indexed records checked against Horizon; 30 contract calls decoded and matched to deployed Contract V1; all 31 report successful |
 | Production migration status | Migrations 001–008 recorded and verified in follow-up; no migration was applied by this final pass |
 | Contract deployment | Not performed |
 
 Historical context: an earlier API run had 92 passed, 12 failed, and 2 skipped while PostgreSQL was unavailable. That result was superseded by the December 29 successful API run listed above. The earlier database connection failures are historical and do not describe the verified production database state.
+
+## Verified Testnet Transaction Evidence
+
+Stellar Expert indexed 31 transactions associated with deployed Contract V1. All 31 were checked against Stellar Testnet Horizon and report successful status. The 30 contract calls were decoded from transaction XDR and their target contract IDs matched `CDKCNHEUSOG7FRRNDDS2KFS7XII3CN4ESPGVUE4E2DX46NUKQMTTYKEH`. The remaining record is the successful contract deployment; its source account and WASM hash match the creator and WASM metadata on the contract record. See the [complete transaction inventory](TESTNET_TRANSACTION_EVIDENCE.md).
+
+This evidence establishes successful Testnet transactions, not complete UI workflow coverage, production-value settlement, or on-chain enforcement of dual founder-and-AI verification. The deployed V1 security limitations below remain unchanged.
 
 ## Genuine Blockers
 
