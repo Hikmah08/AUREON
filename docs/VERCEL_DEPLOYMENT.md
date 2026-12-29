@@ -1,13 +1,13 @@
 # AUREON — Cloud Deployment (Vercel frontend + Vercel API, Supabase, Upstash)
 
-> This document describes the production topology and the exact settings to deploy **both** `apps/web` and `apps/api` as two separate Vercel projects. The Supabase project (`monjbojzsetyhpveahsq`) is provisioned with migrations `001`–`004` and the private evidence bucket (see `docs/SUPABASE_SETUP.md` §0). Upstash Redis is optional (preferred); without it the API uses a shared PostgreSQL rate-limit store. The Vercel deployment itself has not been performed in this workspace because no Vercel token, database password or Storage S3 keys were available; see §9.
+> This document describes the production topology, configuration, and deployment/update procedures for `apps/web` and `apps/api` as separate Vercel projects. The deployed frontend is [https://useaureon.vercel.app](https://useaureon.vercel.app) and the deployed API is [https://aureon-api-jet.vercel.app](https://aureon-api-jet.vercel.app). The Supabase project (`monjbojzsetyhpveahsq`) is provisioned with migrations `001`–`008` and the private evidence bucket (see `docs/SUPABASE_SETUP.md` §0). Upstash Redis is optional (preferred); without it the API uses a shared PostgreSQL rate-limit store.
 
 ## 1. Target architecture (no Docker in production)
 
 | Component | Hosted by | Purpose |
 |---|---|---|
-| Next.js 16 frontend (`apps/web`) | **Vercel project #1** (Root Directory `apps/web`) | Static/SSR pages; wallet + API calls happen in the browser |
-| Fastify v5 API (`apps/api`) | **Vercel project #2** (Root Directory `apps/api`) | One Vercel Function running the whole Fastify app (`src/server.ts`, Fastify detection) |
+| Next.js 16 frontend (`apps/web`) | **Vercel project `aureon-web`** (Root Directory `apps/web`) | Static/SSR pages; wallet + API calls happen in the browser |
+| Fastify v5 API (`apps/api`) | **Vercel project `aureon-api`** (Root Directory `.`) | One Vercel Function running the whole Fastify app (`src/server.ts`, Fastify detection) |
 | PostgreSQL | **Supabase** (managed PostgreSQL) | Workflow metadata, agreements, verification, disputes, evidence metadata, transaction index |
 | Evidence object storage | **Supabase Storage** (S3-compatible endpoint) or Cloudflare R2 / AWS S3 | Uploaded evidence files (Vercel's filesystem is ephemeral) |
 | Redis (preferred) | **Upstash Redis** (`rediss://…`) | Distributed API rate limiting via `@fastify/rate-limit` |
@@ -30,7 +30,7 @@ The Fastify app was split so Vercel can detect it:
 | Setting | Value |
 |---|---|
 | Framework Preset | **Fastify** (or auto-detected) |
-| Root Directory | **`apps/api`** |
+| Root Directory | **`.`** |
 | Install Command | `npm ci` (or default) |
 | Build Command | Default / none required (Vercel compiles `src/server.ts` and its imports) |
 | Output Directory | Default |
@@ -169,11 +169,11 @@ All wallets are browser-side only; no seed phrases or keys ever reach AUREON ser
 
 ## 6. Deployment checklist
 
-1. Supabase project **done** — project `monjbojzsetyhpveahsq` exists with migrations `001`–`004` applied and private bucket `aureon-evidence` created (see `docs/SUPABASE_SETUP.md` §0). Still supply the DB password/pooler URL and Storage S3 access keys.
+1. Supabase project **done** — project `monjbojzsetyhpveahsq` exists with migrations `001`–`008` applied and private bucket `aureon-evidence` created (see `docs/SUPABASE_SETUP.md` §0). Confirm that the production API environment has the required database connection and Storage credentials configured.
 2. (Optional, preferred) Create an Upstash Redis database (TLS) and copy the `rediss://` URL. If omitted, the API automatically uses the shared PostgreSQL `rate_limit_buckets` fallback (migration `004_rate_limit_buckets`).
-3. Deploy `apps/api` as a Vercel project with the env vars in §2.2. Note its production URL.
+3. Deploy `aureon-api` from repository root `.` with the env vars in §2.2. Note its production URL.
 4. Set `PUBLIC_API_URL` to that API URL and redeploy if needed.
-5. Deploy `apps/web` as a second Vercel project with `NEXT_PUBLIC_API_URL=https://<api-url>/api` and the other env vars in §3.1.
+5. Deploy `aureon-web` from `apps/web` as a second Vercel project with `NEXT_PUBLIC_API_URL=https://<api-url>/api` and the other env vars in §3.1.
 6. Set the API's `CORS_ORIGINS` to the frontend production origin (and any preview/alias origins) and redeploy the API.
 7. Configure the deadline scheduler (§2.3) with `CRON_SECRET`.
 8. Verify:
@@ -190,7 +190,7 @@ All wallets are browser-side only; no seed phrases or keys ever reach AUREON ser
 - Without an AI provider configured, AI verification returns `INCONCLUSIVE`, which never enables settlement.
 - Real Testnet transactions require funded Testnet accounts and real wallet signatures; automated tests mock wallets/API and spend no Testnet funds.
 - Vercel Functions cap request bodies at ~4.5 MB; uploads larger than that must not be sent through the Vercel-hosted API without a direct-to-storage upload flow (not implemented).
-- The Supabase schema and evidence bucket for project `monjbojzsetyhpveahsq` are provisioned (migrations `001`–`004` applied), but the API has not yet been deployed to or live-tested on Vercel (no Vercel token, DB password or S3 access keys were available). Local PostgreSQL/Redis integration was tested with Docker.
+- The frontend and API are deployed at `https://useaureon.vercel.app` and `https://aureon-api-jet.vercel.app`. Deployment availability does not by itself verify individual application workflows or current database connectivity. The Supabase schema and evidence bucket for project `monjbojzsetyhpveahsq` are provisioned (migrations `001`–`008` applied). Local PostgreSQL/Redis integration was tested with Docker.
 - When `REDIS_URL` is not configured, production rate limiting depends on Supabase PostgreSQL availability (`rate_limit_buckets`); DB errors fail closed rather than skipping the limiter.
 - `@creit.tech/stellar-wallets-kit` 2.8.0 bundles its modules lazily; the picker reports browser extensions that are not installed as "Not detected" with an install link.
 
@@ -206,12 +206,12 @@ All wallets are browser-side only; no seed phrases or keys ever reach AUREON ser
 | API build / lint | `npm --prefix apps/api run build && npm --prefix apps/api run lint` | Passes |
 | API tests | `npm --prefix apps/api test` | See final verification report |
 
-## 9. Credentials required to complete cloud deployment
+## 9. Credentials for Vercel configuration and redeployment
 
-To finish deploying from this repository, provide:
+The frontend and API Vercel deployments already exist at the URLs listed above. To configure or redeploy them from this repository, use the existing Vercel projects and their respective root directories:
 
-1. **Vercel** — a Vercel account access token (`VERCEL_TOKEN`) or run `npx vercel login` interactively, plus the Vercel team/scope if not personal. Two projects will be created: a Fastify project rooted at `apps/api` and a Next.js project rooted at `apps/web`.
-2. **Supabase** — project `monjbojzsetyhpveahsq` (`https://monjbojzsetyhpveahsq.supabase.co`) already exists with migrations applied and the `aureon-evidence` bucket created. Still needed: the **database password** / transaction-pooler `DATABASE_URL` (dashboard → Connect), and **Storage S3 access key ID + secret** (dashboard → Project Settings → Storage → S3 access keys). A `SUPABASE_ACCESS_TOKEN` is optional (only for API-driven project management; no new project is needed).
+1. **Vercel** — a Vercel account access token (`VERCEL_TOKEN`) or run `npx vercel login` interactively, plus the Vercel team/scope if not personal. Configure the existing `aureon-api` project with root `.` and the existing `aureon-web` project with root `apps/web`.
+2. **Supabase** — project `monjbojzsetyhpveahsq` (`https://monjbojzsetyhpveahsq.supabase.co`) exists with migrations `001`–`008` applied and the `aureon-evidence` bucket created. When configuring or updating the API environment, use the **database password** / transaction-pooler `DATABASE_URL` (dashboard → Connect) and **Storage S3 access key ID + secret** (dashboard → Project Settings → Storage → S3 access keys). A `SUPABASE_ACCESS_TOKEN` is optional (only for API-driven project management; no new project is needed).
 3. **Upstash Redis (optional, preferred)** — the `rediss://` connection URL (or an Upstash API key to create a database). Without it, the API uses the shared PostgreSQL `rate_limit_buckets` fallback, so deployment can proceed without Upstash.
 4. **Scheduler** — either use Vercel Cron with `CRON_SECRET` (works automatically) or supply an external scheduler URL/token.
 5. **OpenAI (optional AI verification)** — an OpenAI API key stored only as the Vercel backend env `AI_VERIFICATION_API_KEY`, with `AI_VERIFICATION_PROVIDER=openai` and optional `AI_VERIFICATION_MODEL` (defaults to `gpt-6-luna`, strict JSON Schema structured outputs). Also a dedicated `DISPUTE_RESOLVER_ADDRESSES` / `TRANSACTION_RECONCILER_ADDRESSES` operator wallet allowlist if needed.

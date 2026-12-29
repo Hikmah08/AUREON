@@ -3,7 +3,7 @@
 AUREON coordinates work between organizations, founders, and independent providers or agents. It records scoped assignments, agreements, deliverables, verification decisions, disputes, and escrow activity, using Stellar Soroban for the on-chain order and payment primitives.
 
 - **Public source:** [github.com/Hikmah08/AUREON](https://github.com/Hikmah08/AUREON)
-- **Live application:** Not currently deployed. The repository's [deployment guide](docs/VERCEL_DEPLOYMENT.md) says the Vercel frontend and API projects have not been created, so there is no live application URL to provide. Run locally using the steps below.
+- **Live application:** [useaureon.vercel.app](https://useaureon.vercel.app) — verified HTTP 200 and the expected AUREON page title; this confirms the landing page is reachable, not that every workflow has been independently tested.
 
 ## What AUREON does
 
