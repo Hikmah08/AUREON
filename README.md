@@ -1,9 +1,11 @@
 # AUREON — Programmable Work Assurance on Stellar
 
-AUREON coordinates work between organizations, founders, and independent providers or agents. It records scoped assignments, agreements, deliverables, verification decisions, disputes, and escrow activity, using Stellar Soroban for the on-chain order and payment primitives.
+Organizations and founders cannot reliably delegate work and know whether agreed deliverables have been completed and fairly approved before payment. AUREON addresses this by helping organizations and founders coordinate providers and agents through scoped assignments, versioned agreements, recorded evidence, separate founder and AI evaluations, dispute workflows, and escrow activity, with Stellar Soroban providing the on-chain order and payment primitives.
 
 - **Public source:** [github.com/Hikmah08/AUREON](https://github.com/Hikmah08/AUREON)
 - **Live application:** [useaureon.vercel.app](https://useaureon.vercel.app) — verified HTTP 200 and the expected AUREON page title; this confirms the landing page is reachable, not that every workflow has been independently tested.
+- **Live API:** [aureon-api-jet.vercel.app](https://aureon-api-jet.vercel.app)
+- **API health:** [aureon-api-jet.vercel.app/api/health](https://aureon-api-jet.vercel.app/api/health)
 
 ## What AUREON does
 
@@ -28,6 +30,8 @@ The codebase includes multi-asset workflow support for **USDC** and **XLM**. The
 - Network: Stellar Testnet (`Test SDF Network ; September 2015`)
 
 Judges can open the Contract V1 link in Stellar Expert to inspect the deployed contract and its Testnet activity. The optional `npm --prefix apps/api run test:live` command performs read-only checks against configured Testnet RPC and known existing test records; it submits no transactions and depends on that test state remaining available.
+
+The repository contains no verified Stellar Testnet transaction hash or transaction-level record to cite. Transaction-level examples still need to be supplied; the contract explorer link and `test:live` check provide contract/state inspection, not transaction references.
 
 ## Implemented, prototype, and limitations
 

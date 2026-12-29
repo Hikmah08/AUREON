@@ -123,10 +123,10 @@
 - **Parent Order asset intent:** The API now requires an expiring wallet signature bound to the signed `create_parent` transaction hash, network, contract, asset code, and configured token address. Wallets without message signing use a signed, non-Soroban challenge transaction. This protects API-relayed creation; it does not add asset metadata to the deployed v1 contract.
 - **Transaction submission:** The relay derives operation data from signed XDR and validates the authenticated signer, order participants, selected asset, and settlement eligibility before submission. This remains an API control and is not a substitute for contract enforcement.
 - **Deliverables:** Marketplace submissions are linked to task, child order, evidence history, and founder feedback. Upload and retrieval authorization remain backend-enforced.
-- **Database access:** Migrations 005 and 006 enable RLS and revoke Data API role access on their marketplace and asset tables. Migration 007 adds fields to `evidence_metadata` but does not itself enable RLS there. Migration 008 is an unapplied-by-this-pass lockdown for public tables; its actual deployment status was not checked or changed. Do not expose Data API access until the lockdown and grants are independently verified.
+- **Database access:** Follow-up production verification on 2026-12-29 confirmed migrations 001–008 were recorded, migration 007/008 expected columns were present, RLS was enabled on all checked public tables, and broad grants to `PUBLIC`, `anon`, and `authenticated` were revoked. The production API subsequently reported `database.connected: true`. This verification is limited to the public tables checked and does not establish policy correctness for unchecked tables.
 - **Unresolved critical risk:** Deployed contract v1 still permits a direct `settle_child` invocation after on-chain acceptance without founder-plus-AI approval. It blocks settlement while a child is disputed, but the API gate can be bypassed by direct Soroban invocation. The v2 crypto prototype is not integrated with settlement, and no attestor quorum/key bootstrap has been approved. Do not represent dual verification as trustlessly enforced on-chain or deploy a settlement change without the approved trust policy, a new contract ID, and an independent contract review.
 
-**Final verdict: NOT READY for deployment or final verification.** Resolve the on-chain attestation policy and verify database lockdown before reconsidering deployment.
+**Final verdict: NOT READY for production deployment on preserved V1.** Follow-up production database verification confirmed migrations 001–008 and the checked-table RLS/grant lockdown. The direct settlement bypass and deployed refunded-parent pooled-escrow risk remain unresolved; the database verification does not mitigate those contract-level risks.
 
 ---
 
@@ -139,7 +139,7 @@
 - Testnet USDC SAC: `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`.
 - Testnet native XLM SAC: `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`.
 - The current XLM/USDC support is API and database metadata support on top of the preserved V1 contract. It is not a new or upgraded contract deployment.
-- No migration was applied by this pass. Migration 008 remains unapplied and migration state could not be independently verified while PostgreSQL was unavailable.
+- Follow-up production verification confirmed migrations 001–008 were recorded; migrations 007 and 008 were recorded and their expected columns verified. RLS was enabled on all checked public tables, broad grants to `PUBLIC`, `anon`, and `authenticated` were revoked, and the production API subsequently reported `database.connected: true`.
 
 ### Confirmed controls
 - XDR submission uses the signed transaction as the source of truth for operation arguments and signer identity.
@@ -147,7 +147,7 @@
 - Settlement preparation fails closed when no active agreement, no eligible decision, unresolved dispute, or mismatched participants exist.
 - Evidence uploads require the authenticated assigned provider and evidence records are versioned.
 - Marketplace listings remain public while account-scoped order and transaction routes require authentication.
-- Migrations 001-007 remain additive and migration 008 is a separate unapplied hardening migration.
+- Production migrations 001–008 are recorded. Migration 008's lockdown was verified on the checked public tables; this does not establish policy correctness for tables that were not checked.
 
 ### Submission blocker
 The deployment does not yet have a contract-level founder-plus-AI settlement gate. The API gate is coordination-layer protection only. A direct caller that controls the approver or uses `settle_child` after `accept_work` can bypass the backend dual-verification result on the preserved V1 contract. This is a disclosed architectural limitation, not an implementation defect that can be safely fixed without a new contract deployment.

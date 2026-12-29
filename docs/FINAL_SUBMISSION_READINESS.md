@@ -21,12 +21,14 @@ AUREON is suitable for a hackathon submission when the preserved-V1 contract lim
 | Soroban v2 crypto prototype tests | 7 passed |
 | Transaction asset-intent regressions | 16 passed |
 | Frontend E2E | 51/51 passed |
-| API full suite | 92 passed, 12 failed, 2 skipped; all 12 failures were PostgreSQL-unavailable workflow tests |
+| API full suite | 106 passed, 0 failed, 0 skipped; 23 suites |
 | Live Stellar RPC | Passed: RPC reachable and deployed contract counters readable |
-| Live metadata/read check | Blocked: configured PostgreSQL endpoint unavailable |
-| PostgreSQL integration | Blocked: local/remote PostgreSQL unavailable |
-| Migration application | Not performed |
+| Live metadata/read check | Initial check blocked by unavailable PostgreSQL; superseded by December 29 production verification and API health reporting `database.connected: true` |
+| PostgreSQL integration | Earlier unavailable-database checks superseded by December 29 production database verification and successful API test run |
+| Production migration status | Migrations 001–008 recorded and verified in follow-up; no migration was applied by this final pass |
 | Contract deployment | Not performed |
+
+Historical context: an earlier API run had 92 passed, 12 failed, and 2 skipped while PostgreSQL was unavailable. That result was superseded by the December 29 successful API run listed above. The earlier database connection failures are historical and do not describe the verified production database state.
 
 ## Genuine Blockers
 
@@ -35,21 +37,19 @@ AUREON is suitable for a hackathon submission when the preserved-V1 contract lim
    - This is not corrected by API checks or the v2 prototype.
    - Action required before production: approve and deploy a separate Contract V2 with attested verification and independent dispute resolution.
 
-2. **PostgreSQL connectivity is currently unavailable**
-   - The configured database could not be reached during the final live and integration checks.
-   - `npm run db:status` returned `ECONNREFUSED` for the local PostgreSQL endpoint.
-   - Migration 008 and migrations 005-007 could not be verified in the actual database.
-   - Action required before deployment: restore database connectivity, review migrations, and apply migrations in the explicit deployment sequence.
-
-3. **The deployed V1 contract differs from source crypto hardening**
-   - The source contract contains escrow-accounting and refunded-parent regressions not represented by the deployed V1 contract.
+2. **The deployed V1 contract differs from source escrow hardening**
+   - The source contract contains escrow-accounting and refunded-parent mitigations that are not represented by the deployed V1 contract.
    - The preserved deployment must not be described as the hardened source build.
+
+## Follow-up production database verification
+
+On 2026-12-29, production verification confirmed migrations 001–008 were recorded, including migration 007 and 008; their expected columns were verified. RLS was enabled on all checked public tables, broad grants to `PUBLIC`, `anon`, and `authenticated` were revoked, and the production API subsequently reported `database.connected: true`. This follow-up resolves the earlier uncertainty about migration status; it does not remove the preserved V1 contract risks.
 
 ## Optional Improvements
 
 - Add an explicit deployed-contract migration registry and contract-version UI.
 - Add server-side nonce consumption storage for asset-intent replay auditing.
-- Add database-backed RLS verification for every migration in an integration environment.
+- Extend automated RLS and grant verification to all public tables and policies in an integration environment.
 - Add live Testnet E2E only as a separately approved, funded smoke-test workflow.
 
 ## Asset Integrity
@@ -69,7 +69,6 @@ The backend verifies wallet signer identity and Soroban operation arguments, blo
 AUREON demonstrates a complete working prototype and a substantial verification implementation. It should be submitted with:
 
 - the deployed V1 limitation disclosed,
-- the migration and database configuration prerequisites disclosed,
+- production migrations 001–008 and the checked-table RLS/grant verification disclosed,
 - no claim that direct settlement is cryptographically blocked on V1,
-- no claim that migration 008 or 007 is already applied,
 - no claim of live XLM/USDC end-to-end Testnet settlement verification.

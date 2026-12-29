@@ -56,18 +56,22 @@ DATABASE_POOL_MAX=5
 
 ## 2. Apply the existing migrations (safe, non-destructive)
 
-> Status for project `monjbojzsetyhpveahsq`: **already applied** (the three SQL files were run in order and the three `schema_migrations` rows were inserted). The steps below are how to reproduce or apply them to another project.
+> Production status for project `monjbojzsetyhpveahsq` (verified December 29, 2026): migrations `001`–`008` have been applied and recorded. Migration 007/008 expected columns were verified; RLS was enabled on all checked public tables, and broad grants to `PUBLIC`, `anon`, and `authenticated` were revoked. The production API subsequently reported `database.connected: true`. This verification does not claim that unchecked tables or policies were audited.
 
-The repository contains four additive migrations:
+Migrations `001`–`004` below describe the original database setup. The current repository contains migrations `001`–`008`:
 
 - `apps/api/src/db/migrations/001_initial_schema.sql`
 - `apps/api/src/db/migrations/002_agreements_verification_deadlines.sql`
 - `apps/api/src/db/migrations/003_transaction_reconciliation.sql`
 - `apps/api/src/db/migrations/004_rate_limit_buckets.sql`
+- `apps/api/src/db/migrations/005_open_tasks.sql`
+- `apps/api/src/db/migrations/006_multi_asset_orders.sql`
+- `apps/api/src/db/migrations/007_task_deliverables.sql`
+- `apps/api/src/db/migrations/008_lock_down_data_api.sql`
 
-They only create tables, indexes and constraints (`CREATE TABLE IF NOT EXISTS`, `ALTER TABLE … ADD COLUMN IF NOT EXISTS`). They do not drop or reset data. Migration history is tracked in `schema_migrations`.
+Migration history is tracked in `schema_migrations`. The production migrations are already applied; do not rerun them there. To set up another project, review the migration files and use the migration runner so all pending migrations are applied in order.
 
-Apply them against Supabase from a machine that has the connection string in its environment:
+For another Supabase project, run the migration runner from a machine that has that project's connection string in its environment:
 
 ```bash
 DATABASE_URL="postgresql://postgres.<project-ref>:<db-password>@aws-0-<region>.pooler.supabase.com:6543/postgres" \
@@ -77,13 +81,21 @@ npm --prefix apps/api run db:migrate
 DATABASE_URL="..." DATABASE_SSL=true npm --prefix apps/api run db:status
 ```
 
-Expected output: `[APPLIED] 001_initial_schema` through `[APPLIED] 004_rate_limit_buckets`.
+For a fresh project, `db:status` should show migrations `001_initial_schema` through `008_lock_down_data_api` as applied after running `db:migrate`.
 
-Alternative: paste the four `.sql` files (in order) into the Supabase SQL editor and then insert the version rows into `schema_migrations`:
+Alternative: apply all eight `.sql` files in order in the Supabase SQL editor and then insert the version rows into `schema_migrations`:
 
 ```sql
 INSERT INTO schema_migrations (version)
-VALUES ('001_initial_schema'), ('002_agreements_verification_deadlines'), ('003_transaction_reconciliation'), ('004_rate_limit_buckets')
+VALUES
+  ('001_initial_schema'),
+  ('002_agreements_verification_deadlines'),
+  ('003_transaction_reconciliation'),
+  ('004_rate_limit_buckets'),
+  ('005_open_tasks'),
+  ('006_multi_asset_orders'),
+  ('007_task_deliverables'),
+  ('008_lock_down_data_api')
 ON CONFLICT (version) DO NOTHING;
 ```
 
